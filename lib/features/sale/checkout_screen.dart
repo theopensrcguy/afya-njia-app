@@ -5,7 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../core/api_client.dart';
 import '../../core/brand.dart';
 import '../../core/dialogs.dart';
-import '../../core/format.dart' show paymentLabels, partLabel, payNumberOf, payKindOf;
+import '../../core/format.dart' show asInt, paymentLabels, partLabel, payNumberOf, payKindOf;
 import '../../core/money.dart';
 import '../../core/units.dart';
 import '../credit/customer_picker.dart';
@@ -17,6 +17,7 @@ import '../insurance/insurance_form.dart';
 import '../../core/product_photo.dart';
 import '../../core/smooth.dart';
 import '../../models/product.dart';
+import '../../core/receipt_share.dart';
 
 /// Checkout: the basket in full, quantities, discount, payment, "Kamilisha".
 ///
@@ -127,8 +128,13 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     ].join('\n');
   }
 
-  /// Opens WhatsApp with the receipt typed in; the seller picks the customer's chat.
+  /// v0.55: the receipt as a picture, PDF or link, by WhatsApp, SMS, print or any app.
+  /// A server before v0.55 sends no receipt data: then WhatsApp with the text, as before.
   Future<void> _shareReceipt(Map<String, dynamic> sale, BuildContext dialogContext) async {
+    if (sale['receipt'] is Map) {
+      return shareReceiptSheet(dialogContext, api: widget.api, saleId: asInt(sale['id']),
+          receipt: (sale['receipt'] as Map).cast<String, dynamic>(), phone: '${_cart.customer?['phone'] ?? ''}');
+    }
     final uri = Uri.parse('https://wa.me/?text=${Uri.encodeComponent(_receiptText(sale))}');
     final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
     if (!opened && dialogContext.mounted) {
@@ -198,7 +204,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
           OutlinedButton.icon(
             onPressed: () => _shareReceipt(sale, receipt),
             icon: const Icon(Icons.share_outlined, size: 18),
-            label: const T('Tuma kwa WhatsApp'),
+            label: const T('Tuma risiti'),
           ),
           FilledButton(onPressed: () => Navigator.of(receipt).pop(), child: const T('Mteja anayefuata')),
         ],

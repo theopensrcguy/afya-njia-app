@@ -16,6 +16,7 @@ import 'units_editor_screen.dart';
 import '../../core/i18n.dart';
 import '../../core/product_photo.dart';
 import '../../core/barcode_tools.dart';
+import '../../core/net_image.dart';
 
 /// One product: what's on the shelf, how it's sold, its batches, and every
 /// change to its stock (who, when, why). Owner only.
@@ -327,7 +328,7 @@ class _ProductStockScreenState extends State<ProductStockScreen> {
           color: const Color(0xFFEFF4F2),
           child: has
               ? Stack(fit: StackFit.expand, children: [
-                  Image.network(url, fit: BoxFit.cover, errorBuilder: (_, _, _) => const Center(child: Icon(Icons.broken_image_outlined))),
+                  NetImage(url, fallback: const Center(child: Icon(Icons.broken_image_outlined))),
                   Positioned(
                     right: 10,
                     bottom: 10,

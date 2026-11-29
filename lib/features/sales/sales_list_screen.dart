@@ -7,6 +7,7 @@ import '../../core/brand.dart';
 import '../../core/dialogs.dart';
 import '../../core/format.dart';
 import '../../core/range_picker.dart';
+import '../../core/receipt_share.dart';
 import '../../core/share_export.dart';
 import '../../core/i18n.dart';
 import '../../core/money.dart';
@@ -644,29 +645,15 @@ class _SalesListScreenState extends State<SalesListScreen> {
                 _line(tr('Malipo'), paymentText(s)),
               ]),
             ),
-            // The receipt again, any day after (v0.47): print, PDF, WhatsApp.
+            // The receipt again, any day after (v0.47); v0.55: as a picture, PDF or link,
+            // by WhatsApp, SMS, print or any app.
             const SizedBox(height: 12),
-            Row(children: [
-              for (final (how, icon, label) in [
-                ('open', Icons.print_rounded, tr('Chapisha / PDF')),
-                ('wa', Icons.chat_rounded, tr('WhatsApp')),
-                ('copy', Icons.link_rounded, tr('Kiungo')),
-              ]) ...[
-                if (how != 'open') const SizedBox(width: 8),
-                Expanded(
-                  child: OutlinedButton.icon(
-                    style: OutlinedButton.styleFrom(
-                      minimumSize: const Size.fromHeight(46),
-                      padding: const EdgeInsets.symmetric(horizontal: 6),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                    ),
-                    onPressed: () => shareReceipt(sheet, api: _api, saleId: asInt(s['id']), how: how),
-                    icon: Icon(icon, size: 18),
-                    label: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
-                  ),
-                ),
-              ],
-            ]),
+            FilledButton.icon(
+              style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(50), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
+              onPressed: () => shareReceiptSheet(sheet, api: _api, saleId: asInt(s['id']), phone: '${(s['customer'] as Map?)?['phone'] ?? ''}'),
+              icon: const Icon(Icons.ios_share_rounded, size: 18),
+              label: const T('Tuma au chapisha risiti'),
+            ),
             if (voided) ...[
               const SizedBox(height: 12),
               Container(

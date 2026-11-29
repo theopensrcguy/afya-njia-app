@@ -1,0 +1,337 @@
+import 'dart:typed_data';
+import 'dart:ui' as ui;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:pdf/pdf.dart';
+import 'package:pdf/widgets.dart' as pw;
+import 'package:printing/printing.dart';
+import 'package:share_plus/share_plus.dart';
+
+import 'api_client.dart';
+import 'format.dart';
+import 'i18n.dart';
+import 'money.dart';
+import 'net_image.dart';
+import 'phone_field.dart';
+import 'send_sheet.dart';
+import 'smooth.dart';
+
+/// v0.55 A receipt sent the way the customer can open it.
+///
+///   Picha    the receipt as a picture: opens on any smartphone, no link
+///   PDF      the receipt as a PDF file (for an insurer, an accountant)
+///   Kiungo   a link to the receipt page (30 days), as before
+///
+/// …then sent by WhatsApp, by SMS (always a short text receipt: a basic phone
+/// can't open a picture or a link), printed (AirPrint / Android printing), or
+/// to any app through the phone's own share sheet.
+///
+/// The picture and the PDF are drawn here on the phone from the receipt the
+/// server sends (ReceiptData), so nothing extra downloads on a slow network.
+
+const _ink = Color(0xFF14211D);
+const _muted = Color(0xFF5B6F69);
+
+/// [receipt] when the caller already has it (a sale just made); otherwise it
+/// comes with the link from GET sales/{id}/receipt-link.
+Future<void> shareReceiptSheet(BuildContext context, {required ApiClient api, required int saleId, Map<String, dynamic>? receipt, String? phone}) {
+  return showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    showDragHandle: true,
+    backgroundColor: const Color(0xFFF5F8F7),
+    shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(26))),
+    builder: (_) => _ReceiptSheet(api: api, saleId: saleId, receipt: receipt, phone: phone),
+  );
+}
+
+class _ReceiptSheet extends StatefulWidget {
+  const _ReceiptSheet({required this.api, required this.saleId, this.receipt, this.phone});
+
+  final ApiClient api;
+  final int saleId;
+  final Map<String, dynamic>? receipt;
+  final String? phone;
+
+  @override
+  State<_ReceiptSheet> createState() => _ReceiptSheetState();
+}
+
+class _ReceiptSheetState extends State<_ReceiptSheet> {
+  late final _phone = TextEditingController(text: intlNumber(widget.phone) ?? '');
+  final _paper = GlobalKey();
+  late Map<String, dynamic>? _r = widget.receipt;
+  String? _url;
+  String? _error;
+  String _format = 'image';
+  String? _busy;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void dispose() {
+    _phone.dispose();
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    try {
+      final r = (await widget.api.get('sales/${widget.saleId}/receipt-link') as Map).cast<String, dynamic>();
+      if (!mounted) return;
+      setState(() {
+        _url = '${r['url']}';
+        _r = (r['receipt'] as Map?)?.cast<String, dynamic>() ?? _r;
+        if (_r == null) _error = tr('Seva hii bado haitumi risiti kama picha. Tumia Kiungo.');
+      });
+    } on ApiException catch (e) {
+      if (mounted) setState(() => _error = e.message);
+    }
+  }
+
+  String get _number => '${_r?['number'] ?? ''}';
+  String get _fileBase => 'Risiti-${_number.isEmpty ? widget.saleId : _number}';
+
+  void _toast(String t) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(t)));
+
+  /// The receipt on screen, as a PNG (3× for sharp text when zoomed).
+  Future<Uint8List> _png() async {
+    final boundary = _paper.currentContext!.findRenderObject() as RenderRepaintBoundary;
+    final image = await boundary.toImage(pixelRatio: 3);
+    final data = await image.toByteData(format: ui.ImageByteFormat.png);
+    image.dispose();
+    return data!.buffer.asUint8List();
+  }
+
+  /// The same picture on a page as wide as the shop's paper roll (80 or 58 mm).
+  Future<Uint8List> _pdf() async {
+    final png = await _png();
+    final img = pw.MemoryImage(png);
+    final shop = (_r?['shop'] as Map?) ?? const {};
+    final mm = asInt(shop['paper'] ?? 80) == 58 ? 58.0 : 80.0;
+    final w = mm * PdfPageFormat.mm;
+    final size = (_paper.currentContext!.findRenderObject() as RenderBox).size;
+    final doc = pw.Document(title: _fileBase);
+    doc.addPage(pw.Page(
+      pageFormat: PdfPageFormat(w, w * size.height / size.width, marginAll: 0),
+      build: (_) => pw.Image(img, fit: pw.BoxFit.contain),
+    ));
+    return doc.save();
+  }
+
+  Future<void> _go(String how, BuildContext tile) async {
+    final r = _r;
+    if (_busy != null) return;
+    tick();
+    // Where the iPad's share popover points: read now, before any wait.
+    final origin = shareOrigin(tile);
+    setState(() => _busy = how);
+    try {
+      final to = _phone.text;
+      if (how == 'sms') {
+        if (r == null) return;
+        if (!await openSms(to, '${r['sms']}')) _toast(tr('SMS haikufunguka kwenye simu hii.'));
+      } else if (how == 'print') {
+        if (r == null) return;
+        final bytes = await _pdf();
+        await Printing.layoutPdf(name: _fileBase, onLayout: (_) async => bytes);
+      } else if (_format == 'link') {
+        final url = _url;
+        if (url == null) return;
+        // The receipt as text (readable in the chat itself) and its page.
+        final text = r != null ? '${r['sms']}\n\n$url' : '${tr('Risiti yako :r', {'r': _number})}. ${tr('Asante kwa kununua.')}\n$url';
+        if (how == 'wa') {
+          if (!await openWhatsApp(to, text)) _toast(tr('WhatsApp haikufunguka kwenye simu hii.'));
+        } else {
+          await SharePlus.instance.share(ShareParams(text: text, subject: tr('Risiti :r', {'r': _number}), sharePositionOrigin: origin));
+        }
+      } else {
+        if (r == null) return;
+        // A picture or PDF can't be pushed into one WhatsApp chat by a link: the
+        // phone's share sheet opens with WhatsApp in it (and every other app).
+        final pdf = _format == 'pdf';
+        final bytes = pdf ? await _pdf() : await _png();
+        final name = '$_fileBase.${pdf ? 'pdf' : 'png'}';
+        await SharePlus.instance.share(ShareParams(
+          files: [XFile.fromData(bytes, mimeType: pdf ? 'application/pdf' : 'image/png', name: name)],
+          fileNameOverrides: [name],
+          subject: tr('Risiti :r', {'r': _number}),
+          sharePositionOrigin: origin,
+        ));
+      }
+    } catch (e) {
+      if (mounted) _toast(tr('Haikuweza kutuma: :e', {'e': '$e'}));
+    } finally {
+      if (mounted) setState(() => _busy = null);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final r = _r;
+    final file = _format != 'link';
+    final ready = file ? r != null : _url != null;
+    final sms = r == null ? 1 : smsParts('${r['sms']}');
+    return SafeArea(
+      child: Padding(
+        padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * .92),
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Text(tr('Shiriki risiti :r', {'r': _number}), style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: _ink)),
+              if (r != null)
+                Text([formatTsh(asInt(r['total'])), if (r['customer'] != null) '${r['customer']}'].join(' · '), style: const TextStyle(fontSize: 12.5, color: _muted)),
+              const SizedBox(height: 12),
+              SlidingSegments<String>(
+                values: const ['image', 'pdf', 'link'],
+                labels: [tr('Picha'), 'PDF', tr('Kiungo')],
+                selected: _format,
+                onChanged: (f) => setState(() => _format = f),
+              ),
+              const SizedBox(height: 12),
+              // The receipt as it will look; this is also what becomes the picture and the PDF.
+              Container(
+                constraints: const BoxConstraints(maxHeight: 300),
+                decoration: BoxDecoration(color: const Color(0xFFE8EEEC), borderRadius: BorderRadius.circular(16)),
+                child: r == null
+                    ? SizedBox(height: 180, child: _error == null ? const LoadingFrame(radius: 16) : Center(child: Padding(padding: const EdgeInsets.all(16), child: Text(_error!, textAlign: TextAlign.center, style: const TextStyle(color: _muted)))))
+                    : SingleChildScrollView(
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                        child: Center(child: RepaintBoundary(key: _paper, child: ReceiptPaper(receipt: r))),
+                      ),
+              ),
+              const SizedBox(height: 12),
+              PhoneField(controller: _phone, label: tr('Namba ya mteja (si lazima)'), fillColor: Colors.white),
+              const SizedBox(height: 12),
+              GridView.count(
+                crossAxisCount: 4,
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                mainAxisSpacing: 8,
+                crossAxisSpacing: 8,
+                childAspectRatio: .78,
+                children: [
+                  ShareTile(
+                    icon: Icons.chat_rounded,
+                    color: const Color(0xFF1FA855),
+                    label: 'WhatsApp',
+                    hint: file ? tr('chagua WhatsApp') : tr('na kiungo'),
+                    busy: _busy == 'wa',
+                    onTap: ready ? (c) => _go('wa', c) : (_) {},
+                  ),
+                  ShareTile(
+                    icon: Icons.sms_outlined,
+                    color: const Color(0xFF2F6FD0),
+                    label: 'SMS',
+                    hint: sms > 1 ? tr('ujumbe :n', {'n': sms}) : tr('bila intaneti'),
+                    busy: _busy == 'sms',
+                    onTap: r != null ? (c) => _go('sms', c) : (_) {},
+                  ),
+                  ShareTile(
+                    icon: Icons.print_rounded,
+                    color: _ink,
+                    label: tr('Chapisha'),
+                    busy: _busy == 'print',
+                    onTap: r != null ? (c) => _go('print', c) : (_) {},
+                  ),
+                  ShareTile(
+                    icon: Icons.ios_share_rounded,
+                    color: _ink,
+                    label: tr('Nyingine'),
+                    hint: file ? (_format == 'pdf' ? 'PDF' : tr('picha')) : tr('kiungo'),
+                    busy: _busy == 'more',
+                    onTap: ready ? (c) => _go('more', c) : (_) {},
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Text(
+                file
+                    ? tr('Picha na PDF zinatengenezwa kwenye simu. SMS inatuma risiti fupi ya maandishi kwa simu yoyote.')
+                    : tr('Kiungo kinafanya kazi kwa siku 30. SMS inatuma risiti fupi ya maandishi kwa simu yoyote.'),
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontSize: 12, color: _muted),
+              ),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The receipt drawn for a picture: white paper, the shop's details and the
+/// Lipa numbers, the lines and totals. Fixed width so every picture matches.
+class ReceiptPaper extends StatelessWidget {
+  const ReceiptPaper({super.key, required this.receipt});
+
+  final Map<String, dynamic> receipt;
+
+  @override
+  Widget build(BuildContext context) {
+    final r = receipt;
+    final shop = ((r['shop'] as Map?) ?? const {}).cast<String, dynamic>();
+    final narrow = asInt(shop['paper'] ?? 80) == 58;
+    const base = TextStyle(fontSize: 11.5, color: Color(0xFF111111), height: 1.35);
+    final bold = base.copyWith(fontWeight: FontWeight.w800);
+    const small = TextStyle(fontSize: 10.5, color: Color(0xFF444444), height: 1.35);
+    Widget line(String a, String b, {TextStyle style = base}) => Padding(
+          padding: const EdgeInsets.symmetric(vertical: 1.5),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Expanded(child: Text(a, style: style)),
+            const SizedBox(width: 8),
+            Text(b, style: style),
+          ]),
+        );
+    Widget center(String t, [TextStyle style = small]) => Text(t, textAlign: TextAlign.center, style: style);
+    const dash = Padding(padding: EdgeInsets.symmetric(vertical: 6), child: Divider(height: 1, color: Color(0xFFB9C6C1)));
+    final logo = '${shop['logo_url'] ?? ''}';
+    final nums = ((shop['pay_numbers'] as List?) ?? const []).cast<Map>().where((n) => '${n['number'] ?? ''}'.isNotEmpty).toList();
+    final items = ((r['items'] as List?) ?? const []).cast<Map>();
+    final payments = ((r['payments'] as List?) ?? const []).cast<Map>();
+    final discount = asInt(r['discount'] ?? 0);
+
+    return Container(
+      width: narrow ? 220 : 280,
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 18),
+      color: Colors.white,
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        if (r['voided'] == true)
+          Container(
+            margin: const EdgeInsets.only(bottom: 8),
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            decoration: BoxDecoration(border: Border.all(color: const Color(0xFFC2412D), width: 2), borderRadius: BorderRadius.circular(6)),
+            child: center(tr('IMEFUTWA'), const TextStyle(color: Color(0xFFC2412D), fontWeight: FontWeight.w900)),
+          ),
+        if (logo.isNotEmpty) Padding(padding: const EdgeInsets.only(bottom: 6), child: SizedBox(height: 44, child: NetImage(logo, fit: BoxFit.contain, fallback: const SizedBox.shrink()))),
+        center('${shop['name'] ?? ''}', bold.copyWith(fontSize: 14)),
+        if ('${shop['location'] ?? ''}'.isNotEmpty) center('${shop['location']}'),
+        if ('${shop['phone'] ?? ''}'.isNotEmpty) center('${tr('Simu')} ${shop['phone']}'),
+        if ('${shop['tin'] ?? ''}'.isNotEmpty) center('TIN ${shop['tin']}'),
+        dash,
+        line('${r['number'] ?? ''}', '${r['date'] ?? ''}', style: small),
+        if (r['customer'] != null) Text(tr('Mteja: :name', {'name': r['customer']}), style: small),
+        dash,
+        for (final i in items) line('${i['name']} · ${i['qty']} ${i['unit']}', groupDigits(asInt(i['total']))),
+        dash,
+        if (discount > 0) line(tr('Punguzo'), '-${groupDigits(discount)}'),
+        line(tr('Jumla'), formatTsh(asInt(r['total'])), style: bold.copyWith(fontSize: 13.5)),
+        for (final p in payments) line('${p['label']}', groupDigits(asInt(p['amount'])), style: small),
+        if (nums.isNotEmpty) ...[
+          dash,
+          center(tr('Lipa kwa:')),
+          for (final n in nums) center('${n['name']} ${n['number']}', bold),
+        ],
+        dash,
+        if (r['seller'] != null) center(tr('Umehudumiwa na :name', {'name': r['seller']})),
+        center('${shop['footer'] ?? tr('Asante!')}', base),
+      ]),
+    );
+  }
+}

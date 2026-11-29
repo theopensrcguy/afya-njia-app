@@ -3,6 +3,7 @@ import 'package:image_picker/image_picker.dart';
 
 import 'api_client.dart';
 import 'i18n.dart';
+import 'net_image.dart';
 
 /// Product photos (v0.46.1): take one with the camera or pick one, and it is
 /// on the product everywhere (stock list, shelves, stock-take, and later an
@@ -37,7 +38,7 @@ Future<String?> editProductPhoto(BuildContext context, {required ApiClient api, 
                 child: SizedBox(
                   height: 170,
                   child: Stack(fit: StackFit.expand, children: [
-                    Image.network(current, fit: BoxFit.cover, errorBuilder: (_, _, _) => Container(color: const Color(0xFFEFF4F2))),
+                    NetImage(current),
                     Positioned(
                       right: 10,
                       bottom: 10,
@@ -139,7 +140,7 @@ void _zoom(BuildContext context, String url) => Navigator.of(context).push(Mater
       builder: (_) => Scaffold(
         backgroundColor: Colors.black,
         appBar: AppBar(backgroundColor: Colors.black, foregroundColor: Colors.white),
-        body: Center(child: InteractiveViewer(maxScale: 5, child: Image.network(url))),
+        body: Center(child: InteractiveViewer(maxScale: 5, child: NetImage(url, fit: BoxFit.contain))),
       ),
     ));
 
@@ -166,13 +167,7 @@ class ProductThumb extends StatelessWidget {
         width: size,
         height: size,
         child: has
-            ? Image.network(
-                url!,
-                fit: BoxFit.cover,
-                cacheWidth: (size * MediaQuery.devicePixelRatioOf(context)).round(),
-                errorBuilder: (_, _, _) => fallback,
-                loadingBuilder: (_, child, progress) => progress == null ? child : Container(color: const Color(0xFFEFF4F2)),
-              )
+            ? NetImage(url!, cacheWidth: (size * MediaQuery.devicePixelRatioOf(context)).round(), fallback: fallback)
             : fallback,
       ),
     );

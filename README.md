@@ -783,6 +783,24 @@ Built from canvas boards 10–14.
 - **Labels:** `partLabel()` names a sale part by its way ("M-Pesa"), and `paymentText()` uses it. The receipt dialog and WhatsApp text add "Lipa kwa: M-Pesa 512345" from `receipt.pay_numbers`. Mauzo and home count `bank` too.
 - Needs server v0.54. Checked with the Dart analyzer only.
 
+### v0.55: share receipts as a picture, PDF or SMS; orders by SMS; photos that load gently
+- **Receipts** (`core/receipt_share.dart`, `shareReceiptSheet`): after a sale (**Tuma risiti**) and from any sale in Mauzo (**Tuma au chapisha risiti**).
+  - **Picha | PDF | Kiungo**, with the receipt drawn as it will look (`ReceiptPaper`, from the server's `receipt`).
+  - Picha is that drawing as a PNG (3×). The PDF is the same picture on a page as wide as the shop's paper (80 or 58 mm), made with `pdf`.
+  - **WhatsApp:** with Kiungo, the text receipt plus its link go straight to the customer's chat. With Picha or PDF, the phone's share sheet opens (a file can't be pushed into one chat by a link), and the tile says "chagua WhatsApp".
+  - **SMS:** always the short text receipt (`receipt.sms`), opened in Messages with the customer's number. It works on a basic phone.
+  - **Chapisha:** `printing` (AirPrint on iPhone, Android's print service).
+  - **Nyingine:** the phone's own share sheet (`share_plus`).
+  - A server older than v0.55 sends no receipt data: after a sale, WhatsApp with the text works as before.
+- **Orders** (`core/send_sheet.dart`, `sendMessageSheet`): Agiza → **Hifadhi na tuma**, Maagizo → **Tuma tena**, and the buying list share. The choices are WhatsApp, **SMS** (with how many messages it costs), Nakili and Nyingine, plus an optional number. "Imefika" has an SMS button next to WhatsApp.
+- **Photos** (`core/net_image.dart`, `NetImage`): every product photo, the shop logo and support screenshots.
+  - While a photo loads, a light passes over its space, with a small spinner when there's room. It fades in when it arrives, and shows the product's pack if it fails.
+  - Photos are kept on the phone (`cached_network_image`), so they aren't downloaded twice.
+  - It's still (no animation) with Reduce Motion.
+- **New packages:** `share_plus`, `pdf`, `printing`, `cached_network_image`. Run `flutter pub get`, then `cd ios && pod install`, and do a full rebuild.
+- `pubspec.yaml` version was `0.53.1+N` (a literal N); it's now `0.55.0+10`. Raise the number after `+` above your last TestFlight build if needed.
+- Checked with the Dart analyzer against Flutter 3.44.4 here. Packages that couldn't be downloaded here were stand-ins, so run `flutter analyze` on the Mac.
+
 ### v0.53: Faida na hasara, Daftari, "Ulilipa vipi?", Lipa msambazaji
 - **Fedha → Faida na hasara** (`insights/pnl_screen.dart`, needs `view_costs`):
   - month arrows; a dark card with net profit (red if a loss), its margin, and last month;

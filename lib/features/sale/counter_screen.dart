@@ -19,6 +19,7 @@ import 'quantity_dialog.dart';
 import 'scan_screen.dart';
 import 'sell_unit.dart';
 import '../../core/i18n.dart';
+import '../../core/net_image.dart';
 
 /// Screen 2 of the mockups: search and add to the basket.
 ///
@@ -566,7 +567,7 @@ class _CounterScreenState extends State<CounterScreen> {
             Expanded(
               child: Stack(fit: StackFit.expand, children: [
                 if (!none)
-                  Image.network(url, fit: BoxFit.cover, errorBuilder: (_, _, _) => Container(color: const Color(0xFFEFF4F2)))
+                  NetImage(url)
                 else
                   GestureDetector(
                     onTap: _mayPhoto ? () => _takePhoto(p) : null,
@@ -875,7 +876,7 @@ class _CounterScreenState extends State<CounterScreen> {
                             child: Builder(builder: (context) {
                               final url = _photoOf(p);
                               return url != null && url.isNotEmpty
-                                  ? Image.network(url, fit: BoxFit.cover, errorBuilder: (_, _, _) => Container(color: const Color(0xFFEFF4F2)))
+                                  ? NetImage(url)
                                   : Container(
                                       color: n > 0 ? const Color(0xFFCDEBDD) : const Color(0xFFEFF4F2),
                                       alignment: Alignment.center,

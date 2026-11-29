@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/loader.dart';
 import '../../core/api_client.dart';
@@ -8,9 +7,9 @@ import '../../core/brand.dart';
 import '../../core/format.dart';
 import '../../core/i18n.dart';
 import '../../core/session.dart';
-import '../suppliers/suppliers_screen.dart';
 import 'order_send_screen.dart';
 import 'reorder_screen.dart';
+import '../../core/send_sheet.dart';
 
 /// Maagizo: every order the shop made (drafts, sent, delivered, cancelled),
 /// with or without a supplier. A draft is finished and sent from here; a sent
@@ -120,14 +119,13 @@ class _OrdersScreenState extends State<OrdersScreen> {
     }
   }
 
-  Future<void> _whatsApp(Map<String, dynamic> o) async {
+  /// v0.55: send again by WhatsApp, SMS (no WhatsApp), copy or any app.
+  Future<void> _whatsApp(Map<String, dynamic> o) {
     final s = o['supplier'] as Map<String, dynamic>?;
-    final n = tzNumber((s?['whatsapp_number'] ?? s?['phone']) as String?);
-    final uri = Uri.parse('https://wa.me/${n ?? ''}?text=${Uri.encodeComponent('${o['message']}')}');
-    if (!await launchUrl(uri, mode: LaunchMode.externalApplication)) {
-      await Clipboard.setData(ClipboardData(text: '${o['message']}'));
-      if (mounted) _toast(tr('WhatsApp haikufunguka. Ujumbe umenakiliwa: ubandike mwenyewe.'));
-    }
+    return sendMessageSheet(context,
+        title: tr('Tuma agizo kwa :name', {'name': s?['name'] ?? tr('msambazaji')}),
+        text: '${o['message']}',
+        phone: (s?['whatsapp_number'] ?? s?['phone']) as String?);
   }
 
   Future<void> _open(Map<String, dynamic> o) async {
@@ -208,8 +206,8 @@ class _OrdersScreenState extends State<OrdersScreen> {
             if (status == 'sent') ...[
               FilledButton.icon(
                 onPressed: () => _whatsApp(o),
-                icon: const Icon(Icons.chat_rounded),
-                label: const T('Fungua WhatsApp tena'),
+                icon: const Icon(Icons.send_rounded),
+                label: const T('Tuma tena (WhatsApp, SMS…)'),
                 style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
               ),
               TextButton(

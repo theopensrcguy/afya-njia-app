@@ -10,6 +10,7 @@ import '../../core/i18n.dart';
 import '../../core/session.dart';
 import '../../core/smooth.dart';
 import 'help_content.dart';
+import '../../core/net_image.dart';
 
 /// Msaada: ask Saola for help, and read the answers.
 ///
@@ -995,12 +996,12 @@ class _SupportTicketScreenState extends State<SupportTicketScreen> {
                 builder: (d) => Dialog(
                   insetPadding: const EdgeInsets.all(12),
                   clipBehavior: Clip.antiAlias,
-                  child: InteractiveViewer(child: Image.network(photo)),
+                  child: InteractiveViewer(child: NetImage(photo, fit: BoxFit.contain)),
                 ),
               ),
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(14),
-                child: Image.network(photo, height: 220, fit: BoxFit.cover, errorBuilder: (_, _, _) => const SizedBox(height: 60, child: Center(child: Icon(Icons.broken_image_outlined)))),
+                child: NetImage(photo, height: 220, fallback: const SizedBox(height: 60, child: Center(child: Icon(Icons.broken_image_outlined)))),
               ),
             ),
           if (body.isNotEmpty && !(photo != null && body == '📷'))

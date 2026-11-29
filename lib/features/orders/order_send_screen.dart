@@ -1,14 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/api_client.dart';
 import '../../core/brand.dart';
 import '../../core/format.dart';
 import '../../core/session.dart';
 import '../suppliers/supplier_form.dart';
-import '../suppliers/suppliers_screen.dart';
 import '../../core/i18n.dart';
+import '../../core/send_sheet.dart';
 
 /// The order as the supplier will read it, then one tap to WhatsApp, or
 /// "Hifadhi rasimu" to finish it later (a draft doesn't count as ordered).
@@ -137,14 +136,12 @@ class _OrderSendScreenState extends State<OrderSendScreen> {
       if (!mounted) return;
 
       if (whatsapp) {
-        final n = tzNumber(_phone);
-        // With a number: straight to that chat. Without: WhatsApp asks whom to send to.
-        final uri = Uri.parse('https://wa.me/${n ?? ''}?text=${Uri.encodeComponent(message)}');
-        final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
-        if (!opened) {
-          await Clipboard.setData(ClipboardData(text: message));
-          if (mounted) _toast(tr('WhatsApp haikufunguka. Ujumbe umenakiliwa: ubandike mwenyewe.'));
-        }
+        // v0.55: WhatsApp, or SMS for a supplier without WhatsApp, or copy, or any app.
+        await sendMessageSheet(context,
+            title: tr('Tuma agizo kwa :name', {'name': _supplier?['name'] ?? tr('msambazaji')}),
+            subtitle: tr('bidhaa :n', {'n': _kept.length}),
+            text: message,
+            phone: _phone);
       } else {
         await Clipboard.setData(ClipboardData(text: message));
         _toast(tr('Ujumbe umenakiliwa.'));
@@ -255,8 +252,8 @@ class _OrderSendScreenState extends State<OrderSendScreen> {
             child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               FilledButton.icon(
                 onPressed: _busy || _kept.isEmpty ? null : () => _send(whatsapp: true),
-                icon: const Icon(Icons.chat_rounded),
-                label: Text(_busy ? tr('Inahifadhi…') : tr('Fungua WhatsApp na tuma')),
+                icon: const Icon(Icons.send_rounded),
+                label: Text(_busy ? tr('Inahifadhi…') : tr('Hifadhi na tuma (WhatsApp, SMS…)')),
                 style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(54)),
               ),
               const SizedBox(height: 8),

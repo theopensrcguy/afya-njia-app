@@ -13,6 +13,7 @@ import '../../core/loader.dart';
 import '../../core/money.dart';
 import '../../core/session.dart';
 import '../../core/smooth.dart';
+import '../../core/net_image.dart';
 
 /// Mipangilio (v0.52): the shop's own settings, the same as the web's
 /// /mipangilio. One GET settings feeds every section; each change is a
@@ -636,7 +637,7 @@ class _ReceiptScreenState extends State<_ReceiptScreen> {
                           ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
                           : logo.isEmpty
                               ? const Icon(Icons.image_outlined, color: mutedText)
-                              : Image.network(logo, fit: BoxFit.contain, errorBuilder: (_, _, _) => const Icon(Icons.broken_image_outlined, color: mutedText)),
+                              : NetImage(logo, fit: BoxFit.contain, fallback: const Icon(Icons.broken_image_outlined, color: mutedText)),
                     ),
                     const SizedBox(width: 14),
                     Expanded(
@@ -739,7 +740,7 @@ class _ReceiptScreenState extends State<_ReceiptScreen> {
     final seller = r['show_seller'] == true ? (widget.store.session.user?.name ?? '') : '';
     Widget logoImg(double h) => ColorFiltered(
           colorFilter: const ColorFilter.matrix([.33, .33, .33, 0, 0, .33, .33, .33, 0, 0, .33, .33, .33, 0, 0, 0, 0, 0, 1, 0]),
-          child: Image.network(logo, height: h, fit: BoxFit.contain, errorBuilder: (_, _, _) => const SizedBox.shrink()),
+          child: NetImage(logo, height: h, fit: BoxFit.contain, fallback: const SizedBox.shrink()),
         );
     const items = [('Panadol 500mg', 2, 'kadi', 1000, 2000), ('Amoxicillin 250mg', 1, 'kadi', 3500, 3500)];
     final body = switch (layout) {

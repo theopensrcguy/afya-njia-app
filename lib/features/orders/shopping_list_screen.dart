@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/api_client.dart';
 import '../../core/brand.dart';
@@ -15,6 +14,7 @@ import '../../core/units.dart';
 import '../../models/product.dart';
 import '../purchases/receive_line.dart';
 import '../purchases/receive_screen.dart';
+import '../../core/send_sheet.dart';
 
 /// Orodha ya kununua (v0.48): the buying trip. Tick what was bought and what
 /// it cost (beside the last price); "Haikupatikana" keeps it for next time.
@@ -151,7 +151,7 @@ class _ShoppingListScreenState extends State<ShoppingListScreen> {
       for (final (n, i) in _items.indexed) '${n + 1}. ${i['name']}: ${unitLabel('${i['pack_name']}')} ${i['packs']}',
     ];
     final text = '${tr('Orodha ya kununua')}\n\n${rows.join('\n')}';
-    launchUrl(Uri.parse('https://wa.me/?text=${Uri.encodeComponent(text)}'), mode: LaunchMode.externalApplication);
+    sendMessageSheet(context, title: tr('Orodha ya kununua'), subtitle: tr('bidhaa :n', {'n': _items.length}), text: text);
   }
 
   Future<void> _delete() async {

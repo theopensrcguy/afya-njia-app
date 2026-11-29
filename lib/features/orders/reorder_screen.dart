@@ -21,6 +21,7 @@ import 'shopping_list_screen.dart';
 import '../../core/order_basket.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../core/i18n.dart';
+import '../../core/send_sheet.dart';
 
 /// Agiza: what will run out before the next delivery, grouped by supplier.
 ///
@@ -1418,15 +1419,16 @@ class _ReorderScreenState extends State<ReorderScreen> {
                     icon: const Icon(Icons.call_outlined, color: brandGreen),
                     onPressed: () => launchUrl(Uri.parse('tel:${'${c['phone']}'.replaceAll(' ', '')}')),
                   ),
+                  // v0.55: SMS too, for a customer without WhatsApp.
+                  IconButton(
+                    tooltip: 'SMS',
+                    icon: const Icon(Icons.sms_outlined, color: brandGreen),
+                    onPressed: () => openSms('${c['phone']}', tr('Habari, :a uliyoulizia imefika :shop. Karibu.', {'a': a['name'], 'shop': shop})),
+                  ),
                   IconButton(
                     tooltip: 'WhatsApp',
                     icon: const Icon(Icons.chat_outlined, color: brandGreen),
-                    onPressed: () {
-                      var digits = '${c['phone']}'.replaceAll(RegExp(r'[^0-9]'), '');
-                      if (digits.startsWith('0')) digits = '255${digits.substring(1)}';
-                      final text = tr('Habari, :a uliyoulizia imefika :shop. Karibu.', {'a': a['name'], 'shop': shop});
-                      launchUrl(Uri.parse('https://wa.me/$digits?text=${Uri.encodeComponent(text)}'), mode: LaunchMode.externalApplication);
-                    },
+                    onPressed: () => openWhatsApp('${c['phone']}', tr('Habari, :a uliyoulizia imefika :shop. Karibu.', {'a': a['name'], 'shop': shop})),
                   ),
                 ]),
               ),
