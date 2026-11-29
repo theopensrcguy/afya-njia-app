@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import '../../core/ids.dart';
 import '../../core/format.dart' show shopPayKeys;
 import '../../models/product.dart';
+import 'dose.dart';
 
 /// One product in the basket, sold in ONE unit (kidonge, kadi or boksi).
 /// [quantity] counts that unit: 2 kadi, not 20 tablets.
@@ -40,6 +41,35 @@ enum SplitProblem { missingAmount, overTotal, sameMethodTwice, needCustomer, cus
 /// recalculates everything from its own prices; it never trusts these numbers.
 class Cart extends ChangeNotifier {
   final Map<int, CartLine> _lines = {}; // product id -> line, keeps the order added
+
+  /// v0.57 dose and prescription by product id (survive a unit or quantity change, and Rudisha).
+  final Map<int, LineMed> _med = {};
+
+  /// The dose / prescription of a product in the basket: null for non-medicines.
+  /// The first time, it starts from the shop's usual dose.
+  LineMed? medOf(Product p) {
+    if (!isMedicine(p)) return null;
+    return _med.putIfAbsent(p.id, () {
+      final u = p.usualDose;
+      return u == null ? LineMed() : LineMed(dose: Dose.fromJson(u), auto: true);
+    });
+  }
+
+  /// After changing a dose or prescription: redraw (the cart itself doesn't change shape).
+  void medChanged() => notifyListeners();
+
+  /// The first line whose prescription question isn't answered (Kamilisha waits for it).
+  CartLine? get rxProblem {
+    for (final l in _lines.values) {
+      if (!l.product.needsRx) continue;
+      final m = medOf(l.product);
+      if (m == null || !m.rxOk(l.product.rxClass)) return l;
+    }
+    return null;
+  }
+
+  /// Every product's dose and prescription: the photos are sent after the sale.
+  Map<int, LineMed> get medicines => Map.unmodifiable(_med);
 
   String paymentMethod = 'cash'; // cash | mobile | insurance
   int discount = 0;
@@ -308,6 +338,7 @@ class Cart extends ChangeNotifier {
   void clear() {
     insurance = {};
     _lines.clear();
+    _med.clear();
     discount = 0;
     paymentMethod = 'cash';
     split = null;
@@ -329,6 +360,20 @@ class Cart extends ChangeNotifier {
               // The server charges this unit's price and takes quantity × size from stock.
               if (line.unit.id != null) 'unit_id': line.unit.id,
               if (withPrices) 'price': line.unit.price,
+              // v0.57 how to take it, and the prescription (a photo follows, except offline)
+              ...() {
+                final m = _med[line.product.id];
+                if (m == null) return const <String, dynamic>{};
+                return {
+                  if (m.dose != null && !m.dose!.isEmpty) 'dose': m.dose!.toJson(),
+                  if (line.product.needsRx)
+                    'rx': {
+                      for (final e in m.rx.entries)
+                        if (e.value.trim().isNotEmpty) e.key: e.value.trim(),
+                      if (m.photo != null && !withPrices) 'photo': true,
+                    },
+                };
+              }(),
             },
         ],
         // Paid in parts: the server checks they add up to the total exactly.

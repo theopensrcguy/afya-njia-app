@@ -1,0 +1,104 @@
+import 'dart:typed_data';
+
+import '../../models/product.dart';
+
+/// v0.57 How a medicine is taken, chosen at the till and printed for the patient
+/// (receipt, SMS, a sticker on the box). The same shape and words as the
+/// server's App\Support\Dose. The printed text is always Kiswahili: it is for
+/// the patient, whatever language the staff use.
+class Dose {
+  const Dose({this.amount, this.times, this.days, this.food, this.note, this.unit});
+
+  final String? amount; // "1", "2", "½"
+  final int? times; // a day, 1–6; 0 = only when needed
+  final int? days;
+  final String? food; // before | after
+  final String? note;
+  final String? unit;
+
+  static const presets = [('1', 1), ('1', 2), ('1', 3), ('2', 2), ('2', 3), ('½', 2)];
+  static const dayChoices = [3, 5, 7, 10, 14, 30];
+
+  bool get hasAmount => amount != null && times != null;
+  bool get isEmpty => !hasAmount && (note == null || note!.isEmpty) && days == null && food == null;
+
+  factory Dose.fromJson(Map<String, dynamic> j) => Dose(
+        amount: j['amount'] as String?,
+        times: (j['times'] as num?)?.toInt(),
+        days: (j['days'] as num?)?.toInt(),
+        food: j['food'] as String?,
+        note: j['note'] as String?,
+        unit: j['unit'] as String?,
+      );
+
+  Map<String, dynamic> toJson() => {
+        if (amount != null) 'amount': amount,
+        if (times != null) 'times': times,
+        if (days != null) 'days': days,
+        if (food != null) 'food': food,
+        if (note != null && note!.isNotEmpty) 'note': note,
+        if (unit != null) 'unit': unit,
+      };
+
+  Dose copy({Object? amount = _keep, Object? times = _keep, Object? days = _keep, Object? food = _keep, Object? note = _keep}) => Dose(
+        amount: amount == _keep ? this.amount : amount as String?,
+        times: times == _keep ? this.times : times as int?,
+        days: days == _keep ? this.days : days as int?,
+        food: food == _keep ? this.food : food as String?,
+        note: note == _keep ? this.note : note as String?,
+        unit: unit,
+      );
+
+  /// "1 kidonge mara 3 kwa siku, siku 5, baada ya kula"
+  String text(String baseUnit) {
+    final out = <String>[];
+    if (hasAmount) out.add('$amount ${unit ?? baseUnit} ${times == 0 ? 'inapohitajika' : 'mara $times kwa siku'}');
+    if (days != null) out.add('siku $days');
+    if (food != null) out.add(food == 'before' ? 'kabla ya kula' : 'baada ya kula');
+    if (note != null && note!.isNotEmpty) out.add(note!);
+    return out.join(', ');
+  }
+
+  /// "1×3" for a chip.
+  String? get short => hasAmount ? (times == 0 ? '$amount · inapohitajika' : '$amount×$times') : null;
+
+  /// How many days the units sold last at this dose (for the refill reminder), or null.
+  int? lastsDays(int baseUnitsSold) {
+    final a = double.tryParse((amount ?? '').replaceAll('½', '.5').replaceAll('¼', '.25'));
+    if (a == null || a <= 0 || times == null || times! <= 0) return null;
+    final d = (baseUnitsSold / (a * times!)).floor();
+    return d > 0 ? d : null;
+  }
+}
+
+const _keep = Object();
+
+/// A medicine is anything with a prescription class, a dose already learned,
+/// or a medicine form (tablet, syrup…). Soap and diapers get no dose row.
+bool isMedicine(Product p) => p.needsRx || p.usualDose != null || (p.form != null && p.form != 'other');
+
+/// Dose and prescription of one product in the basket. Kept by product id in
+/// the Cart, so changing the unit or the quantity never loses them.
+class LineMed {
+  LineMed({this.dose, this.auto = false});
+
+  Dose? dose;
+
+  /// The shop's usual dose, put in by itself (shown folded: one look, and on).
+  bool auto;
+
+  /// prescriber, facility, number, reason
+  final Map<String, String> rx = {};
+  Uint8List? photo;
+  String? photoName;
+
+  bool get hasPrescription =>
+      (rx['prescriber'] ?? '').trim().isNotEmpty || (rx['number'] ?? '').trim().isNotEmpty || photo != null;
+
+  /// Can this line go? Controlled: the doctor and the number. Prescription: those, a photo, or a reason.
+  bool rxOk(String rxClass) {
+    if (rxClass == 'controlled') return (rx['prescriber'] ?? '').trim().isNotEmpty && (rx['number'] ?? '').trim().isNotEmpty;
+    if (rxClass == 'prescription') return hasPrescription || (rx['reason'] ?? '').trim().isNotEmpty;
+    return true;
+  }
+}

@@ -124,27 +124,31 @@ Future<String?> askRefillReminder(
   required Map<String, dynamic> customer,
   required int saleId,
   required List<({int productId, String name})> lines,
+  Map<int, int> suggested = const {},
 }) {
   return showDialog<String>(
     context: context,
-    builder: (_) => _RefillDialog(api: api, customer: customer, saleId: saleId, lines: lines),
+    builder: (_) => _RefillDialog(api: api, customer: customer, saleId: saleId, lines: lines, suggested: suggested),
   );
 }
 
 class _RefillDialog extends StatefulWidget {
-  const _RefillDialog({required this.api, required this.customer, required this.saleId, required this.lines});
+  const _RefillDialog({required this.api, required this.customer, required this.saleId, required this.lines, this.suggested = const {}});
 
   final ApiClient api;
   final Map<String, dynamic> customer;
   final int saleId;
   final List<({int productId, String name})> lines;
 
+  /// v0.57 days worked out from the dose (product id → days), filled in for the seller to check.
+  final Map<int, int> suggested;
+
   @override
   State<_RefillDialog> createState() => _RefillDialogState();
 }
 
 class _RefillDialogState extends State<_RefillDialog> {
-  late final _days = [for (final _ in widget.lines) TextEditingController()];
+  late final _days = [for (final l in widget.lines) TextEditingController(text: widget.suggested[l.productId]?.toString() ?? '')];
   bool _saving = false;
   String? _error;
 

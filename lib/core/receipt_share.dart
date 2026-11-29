@@ -7,6 +7,7 @@ import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import 'api_client.dart';
 import 'format.dart';
@@ -125,6 +126,19 @@ class _ReceiptSheetState extends State<_ReceiptSheet> {
       build: (_) => pw.Image(img, fit: pw.BoxFit.contain),
     ));
     return doc.save();
+  }
+
+  /// v0.57 The dose stickers open as a page to print on the label printer (or A4).
+  Future<void> _labels() async {
+    setState(() => _busy = 'labels');
+    try {
+      final r = (await widget.api.get('sales/${widget.saleId}/labels-link') as Map).cast<String, dynamic>();
+      await launchUrl(Uri.parse('${r['url']}'), mode: LaunchMode.externalApplication);
+    } on ApiException catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+    } finally {
+      if (mounted) setState(() => _busy = null);
+    }
   }
 
   Future<void> _go(String how, BuildContext tile) async {
@@ -252,6 +266,16 @@ class _ReceiptSheetState extends State<_ReceiptSheet> {
                     busy: _busy == 'more',
                     onTap: ready ? (c) => _go('more', c) : (_) {},
                   ),
+                  // v0.57 one sticker per medicine with its dose, for the box (58 × 40 mm)
+                  if (!widget.offline && r != null && ((r['items'] as List?) ?? const []).any((i) => (i as Map)['dose'] != null))
+                    ShareTile(
+                      icon: Icons.label_outline_rounded,
+                      color: const Color(0xFF8A5300),
+                      label: tr('Lebo'),
+                      hint: tr('za dawa'),
+                      busy: _busy == 'labels',
+                      onTap: (_) => _labels(),
+                    ),
                 ],
               ),
               const SizedBox(height: 6),
@@ -322,7 +346,15 @@ class ReceiptPaper extends StatelessWidget {
         line('${r['number'] ?? ''}', '${r['date'] ?? ''}', style: small),
         if (r['customer'] != null) Text(tr('Mteja: :name', {'name': r['customer']}), style: small),
         dash,
-        for (final i in items) line('${i['name']} · ${i['qty']} ${i['unit']}', groupDigits(asInt(i['total']))),
+        for (final i in items) ...[
+          line('${i['name']} · ${i['qty']} ${i['unit']}', groupDigits(asInt(i['total']))),
+          // v0.57 how to take it
+          if (i['dose'] != null)
+            Padding(
+              padding: const EdgeInsets.only(left: 8, bottom: 4),
+              child: Text('${i['dose']}', style: bold.copyWith(fontSize: 10.5)),
+            ),
+        ],
         dash,
         if (discount > 0) line(tr('Punguzo'), '-${groupDigits(discount)}'),
         line(tr('Jumla'), formatTsh(asInt(r['total'])), style: bold.copyWith(fontSize: 13.5)),
@@ -372,7 +404,10 @@ Map<String, dynamic> localReceipt({
   final lines = <String>[
     '${shop['name'] ?? ''}',
     '${tr('Risiti :r', {'r': ref})}, ${d['date']}',
-    for (final i in items.take(6)) '${i['name']} ${i['qty']} ${i['unit']} ${groupDigits(asInt(i['total']))}',
+    for (final i in items.take(6)) ...[
+      '${i['name']} ${i['qty']} ${i['unit']} ${groupDigits(asInt(i['total']))}',
+      if (i['dose'] != null) '  ${i['dose']}',
+    ],
     if (items.length > 6) tr('na bidhaa nyingine :n', {'n': items.length - 6}),
     if (discount > 0) '${tr('Punguzo')} -${groupDigits(discount)}',
     '${tr('Jumla')} TSh ${groupDigits(total)}',

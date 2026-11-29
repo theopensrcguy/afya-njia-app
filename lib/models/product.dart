@@ -38,7 +38,17 @@ class Product {
     this.units = const [],
     this.photoUrl,
     this.form,
+    this.rxClass = 'none',
+    this.usualDose,
   });
+
+  /// v0.57 none | prescription | controlled: does it need a doctor's prescription?
+  final String rxClass;
+
+  /// v0.57 The dose this shop gives most often ({amount, unit, times, days, food, note}): the till's suggestion.
+  final Map<String, dynamic>? usualDose;
+
+  bool get needsRx => rxClass == 'prescription' || rxClass == 'controlled';
 
   /// The product's photo (v0.46.1), when it has one.
   final String? photoUrl;
@@ -78,6 +88,8 @@ class Product {
         units: _units(json),
         photoUrl: json['photo_url'] as String?,
         form: json['form'] as String?,
+        rxClass: (json['rx_class'] as String?) ?? 'none',
+        usualDose: (json['usual_dose'] as Map?)?.cast<String, dynamic>(),
       );
 
   /// An older server sends no units: sell by the base unit at the base price.

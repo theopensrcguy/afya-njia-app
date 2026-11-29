@@ -783,6 +783,35 @@ Built from canvas boards 10–14.
 - **Labels:** `partLabel()` names a sale part by its way ("M-Pesa"), and `paymentText()` uses it. The receipt dialog and WhatsApp text add "Lipa kwa: M-Pesa 512345" from `receipt.pay_numbers`. Mauzo and home count `bank` too.
 - Needs server v0.54. Checked with the Dart analyzer only.
 
+### v0.57: how to take a medicine, and the prescription
+**Why:**
+- The dose written on the box is lost with the box.
+- Prescription medicines were sold on memory.
+
+**Basket (`features/sale/medicine_row.dart`, `dose.dart`):** each medicine line (anything with a medicine form, a prescription class or a learned dose) gets a dose row.
+- **Folded** when the shop's usual dose is already there: "1×3 · siku 5 · baada ya kula · kawaida · Badilisha". Most sales need no tap.
+- **Open:** chips for 1×1 … ½×2 and inapohitajika, days (3–30), before or after food, and "+ maelezo".
+- Doses are kept by product in the `Cart` (`LineMed`), so changing the unit or quantity, or Rudisha, keeps them.
+
+**Prescription medicine:** an amber box (red for controlled) with three choices:
+- **Piga picha:** the camera. The photo is sent to the sale's medicine after the sale (`sale-medicines/{id}/photo`).
+- **Andika cheti:** doctor, facility, number.
+- **Bila cheti:** reason chips or your own words.
+
+Kamilisha waits for that box and says why underneath. A controlled medicine has no "Bila cheti".
+
+**Receipt and stickers:**
+- `ReceiptPaper` and the offline temporary receipt show the dose under each medicine, and the SMS carries it.
+- The share sheet gets a **Lebo** tile that opens the stickers to print.
+
+**Refill reminder:** for an ongoing medicine (a dose with no "siku N"), the days are filled in from the dose: 60 tablets at 1×2 = 30 days.
+
+**Product page:** "Cheti cha daktari: …" lets you choose Haihitaji / Inahitaji cheti / Inadhibitiwa, with "kisio, thibitisha" while it's still the catalogue's guess.
+
+**Offline:** dose and prescription details are kept with the queued sale. A photo can't be sent offline, so only the written details go.
+
+Version `0.57.0+12`. Needs server v0.57. No new packages (`image_picker` was already there). Checked with the Dart analyzer here (packages that couldn't be downloaded were stand-ins), so run `flutter analyze` on the Mac.
+
 ### v0.56: selling without network
 **Why:** a till that stops when the network drops sends the shop back to the notebook. Now the phone keeps selling and sends the sales when the network is back.
 

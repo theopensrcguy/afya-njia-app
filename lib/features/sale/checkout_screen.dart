@@ -20,6 +20,8 @@ import '../../models/product.dart';
 import '../../core/receipt_share.dart';
 import '../../models/staff.dart';
 import '../../core/offline_sales.dart';
+import 'dose.dart';
+import 'medicine_row.dart';
 
 /// Checkout: the basket in full, quantities, discount, payment, "Kamilisha".
 ///
@@ -54,6 +56,26 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
 
   Cart get _cart => widget.cart;
 
+  /// v0.57 What's printed under a medicine: "1 kidonge mara 3 kwa siku, siku 5", or null.
+  String? _doseText(CartLine l) {
+    final Dose? d = _cart.medicines[l.product.id]?.dose;
+    return d == null || d.isEmpty ? null : d.text(l.product.baseUnit);
+  }
+
+  /// v0.57 The prescription photos taken at the till go to the sale's medicines, quietly
+  /// in the background; a failure is said, the sale stands either way.
+  void _sendRxPhotos(Map<String, dynamic> sale) {
+    final meds = _cart.medicines;
+    for (final m in ((sale['medicines'] as List?) ?? const []).cast<Map<String, dynamic>>()) {
+      final lm = meds[(m['product_id'] as num).toInt()];
+      if (lm?.photo == null) continue;
+      widget.api.upload('sale-medicines/${m['id']}/photo', 'photo', lm!.photo!, lm.photoName ?? 'cheti.jpg').catchError((Object e) {
+        if (mounted) _showMessage(tr('Picha ya cheti haikutumwa: :e', {'e': e is ApiException ? e.message : '$e'}));
+        return null;
+      });
+    }
+  }
+
   Future<void> _completeSale() async {
     if (_cart.isEmpty || _submitting) return;
     // Bima: ask for the claim details once before sending (they can be filled
@@ -82,6 +104,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
         if (mounted) Navigator.of(context).pop(true);
         return;
       }
+      _sendRxPhotos(sale);
       await _showReceipt(sale);
       _cart.clear();
       if (mounted) Navigator.of(context).pop(true);
@@ -130,7 +153,17 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     final receipt = localReceipt(
       shop: {...?seller.receipt, 'name': seller.receipt?['name'] ?? seller.shopName ?? ''},
       ref: '${entry['ref']}',
-      items: [for (final l in lines) {'name': l.product.name, 'qty': l.quantity, 'unit': unitLabel(l.unit.name, l.quantity), 'total': l.lineTotal}],
+      items: [
+        for (final l in lines)
+          {
+            'name': l.product.name,
+            'qty': l.quantity,
+            'unit': unitLabel(l.unit.name, l.quantity),
+            'total': l.lineTotal,
+            // v0.57 the dose goes on the temporary receipt too
+            'dose': _doseText(l),
+          },
+      ],
       discount: _cart.discount,
       total: total,
       payments: [for (final p in _cart.payments) if (p.amount > 0) {'label': paymentLabels[p.method] ?? p.method, 'amount': p.amount}],
@@ -251,6 +284,13 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     final who = sale['customer_id'] != null && customerWantsReminders(_cart.customer) && '${_cart.customer!['phone'] ?? ''}'.isNotEmpty ? _cart.customer : null;
     final seen = <int>{};
     final refill = [for (final l in _cart.lines) if (seen.add(l.product.id)) (productId: l.product.id, name: l.product.name)];
+    // v0.57 an ongoing medicine (a dose with no "siku N") suggests when it runs out: 60 at 1×2 = 30 days.
+    final lasts = <int, int>{};
+    for (final l in _cart.lines) {
+      final d = _cart.medicines[l.product.id]?.dose;
+      final n = d == null || d.days != null ? null : d.lastsDays(l.baseQuantity);
+      if (n != null) lasts[l.product.id] = n;
+    }
     String? remindOn;
     return showDialog<void>(
       context: context,
@@ -281,7 +321,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
           if (who != null && remindOn == null)
             OutlinedButton.icon(
               onPressed: () async {
-                final on = await askRefillReminder(receipt, api: widget.api, customer: who, saleId: (sale['id'] as num).toInt(), lines: refill);
+                final on = await askRefillReminder(receipt, api: widget.api, customer: who, saleId: (sale['id'] as num).toInt(), lines: refill, suggested: lasts);
                 if (on != null && receipt.mounted) setReceipt(() => remindOn = on);
               },
               icon: const Icon(Icons.notifications_active_outlined, size: 18),
@@ -597,6 +637,8 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                     key: ValueKey(line.lineTotal), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15.5)),
               ),
             ]),
+            // v0.57 how to take it, and the prescription
+            MedicineRow(key: ValueKey('med-${p.id}'), cart: _cart, line: line),
           ]),
         ),
       ]),
@@ -758,12 +800,23 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
               ],
               if (_cart.usesInsurance) _buildInsurance(),
               _cart.creditDue > 0 ? _buildCustomer() : _buildOptionalCustomer(),
+              // v0.57 a prescription medicine waits for its prescription (or the reason it goes without)
+              if (_cart.rxProblem case final l? when !_cart.uncertain)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text(
+                    l.product.rxClass == 'controlled'
+                        ? tr(':name: andika daktari na namba ya cheti.', {'name': l.product.name})
+                        : tr(':name: andika cheti, au sababu ya kuuza bila cheti.', {'name': l.product.name}),
+                    style: const TextStyle(color: warnAmber, fontWeight: FontWeight.w700, fontSize: 12.5),
+                  ),
+                ),
               const SizedBox(height: 8),
               SizedBox(
                 height: 56,
                 child: FilledButton(
                   // A split that doesn't add up can't be sent (the server would refuse it anyway).
-                  onPressed: _submitting || (_cart.splitProblem != null && !_cart.uncertain) ? null : _completeSale,
+                  onPressed: _submitting || ((_cart.splitProblem != null || _cart.rxProblem != null) && !_cart.uncertain) ? null : _completeSale,
                   child: _submitting
                       ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
                       : Text(

@@ -175,6 +175,48 @@ class _ProductStockScreenState extends State<ProductStockScreen> {
     }
   }
 
+  static String _rxName(String c) => switch (c) {
+        'prescription' => tr('Inahitaji cheti'),
+        'controlled' => tr('Inadhibitiwa (lazima)'),
+        _ => tr('Haihitaji'),
+      };
+
+  /// v0.57 none / prescription / controlled: what the till asks for when it's sold.
+  Future<void> _editRx() async {
+    final current = '${_p?['rx_class'] ?? 'none'}';
+    final picked = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheet) => SafeArea(
+        child: ListView(shrinkWrap: true, children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+            child: T('Cheti cha daktari', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            child: T('Inahitaji cheti: kaunta inauliza cheti, au sababu ya kuuza bila. Inadhibitiwa: haiuzwi bila daktari na namba ya cheti.',
+                style: const TextStyle(fontSize: 12.5, color: mutedText)),
+          ),
+          for (final c in const ['none', 'prescription', 'controlled'])
+            ListTile(
+              title: Text(_rxName(c)),
+              trailing: current == c && _p?['rx_guessed'] != true ? const Icon(Icons.check_circle, color: brandGreen) : null,
+              onTap: () => Navigator.of(sheet).pop(c),
+            ),
+        ]),
+      ),
+    );
+    if (picked == null) return;
+    try {
+      await _api.patch('products/${widget.productId}', {'rx_class': picked});
+      _toast(tr('Imehifadhiwa.'));
+      _load();
+    } on ApiException catch (e) {
+      _toast(e.message, error: true);
+    }
+  }
+
   String get _categoryName {
     final id = _p?['category_id'];
     final c = _categories.where((c) => c['id'] == id);
@@ -504,6 +546,22 @@ class _ProductStockScreenState extends State<ProductStockScreen> {
           padding: const EdgeInsets.symmetric(vertical: 6),
           child: Row(children: [
             Expanded(child: Text(tr('Aina: :a', {'a': _categoryName}), style: const TextStyle(fontSize: 13, color: mutedText))),
+            if (_can(Perm.editPrices)) const Icon(Icons.edit_outlined, size: 18, color: mutedText),
+          ]),
+        ),
+      ),
+      // v0.57 does it need a doctor's prescription?
+      InkWell(
+        onTap: _can(Perm.editPrices) ? _editRx : null,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 6),
+          child: Row(children: [
+            Expanded(
+              child: Text(
+                '${tr('Cheti cha daktari: :a', {'a': _rxName('${_p?['rx_class'] ?? 'none'}')})}${_p?['rx_guessed'] == true ? ' · ${tr('kisio, thibitisha')}' : ''}',
+                style: TextStyle(fontSize: 13, color: _p?['rx_guessed'] == true ? warnAmber : mutedText),
+              ),
+            ),
             if (_can(Perm.editPrices)) const Icon(Icons.edit_outlined, size: 18, color: mutedText),
           ]),
         ),
