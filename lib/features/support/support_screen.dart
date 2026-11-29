@@ -632,6 +632,19 @@ class _NewSupportScreenState extends State<NewSupportScreen> {
         _label(tr('Ni la haraka kiasi gani?')),
         for (final p in supportPriorities) Padding(padding: const EdgeInsets.only(bottom: 8), child: _priorityCard(p)),
         const SizedBox(height: 10),
+        // v0.52.3: Kichwa first, then the description. Always shown; a category fills it.
+        _label(tr('Kichwa')),
+        TextField(
+          controller: _subject,
+          maxLength: 150,
+          textCapitalization: TextCapitalization.sentences,
+          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+          decoration: _box(tr('Chagua juu linahusu nini, au andika kichwa')).copyWith(
+            prefixIcon: Icon(cat?.$2 ?? Icons.label_outline_rounded, size: 18, color: const Color(0xFF2F8A6C)),
+            counterText: '',
+          ),
+        ),
+        const SizedBox(height: 6),
         _label(tr('Eleza tatizo')),
         TextField(
           controller: _body,
@@ -642,27 +655,6 @@ class _NewSupportScreenState extends State<NewSupportScreen> {
           decoration: _box(cat == null
               ? tr('Ulikuwa unafanya nini, nini kilitokea, na ujumbe gani ulionekana.')
               : '${tr(cat.$4)}. ${tr('Ulikuwa unafanya nini, nini kilitokea, na ujumbe gani ulionekana.')}'),
-        ),
-        // Kichwa: filled by the category, editable, out of the way.
-        AnimatedSize(
-          duration: Motion.of(context, Motion.base),
-          curve: Motion.curve,
-          child: _category == null
-              ? const SizedBox(width: double.infinity)
-              : Padding(
-                  padding: const EdgeInsets.only(bottom: 6),
-                  child: TextField(
-                    controller: _subject,
-                    maxLength: 150,
-                    textCapitalization: TextCapitalization.sentences,
-                    style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
-                    decoration: _box(tr('Kichwa cha ombi')).copyWith(
-                      labelText: tr('Kichwa (unaweza kubadilisha)'),
-                      prefixIcon: Icon(cat?.$2 ?? Icons.label_outline_rounded, size: 18, color: const Color(0xFF2F8A6C)),
-                      counterText: '',
-                    ),
-                  ),
-                ),
         ),
         const T('Usiandike PIN yako wala namba za siri. Saola hawatakuuliza PIN kamwe.', style: TextStyle(color: mutedText, fontSize: 12)),
       ])),
@@ -688,16 +680,23 @@ class _NewSupportScreenState extends State<NewSupportScreen> {
     return Pressable(
       onTap: () {
         tick();
+        // Choosing a category always writes its subject (v0.52.3: before, an edited
+        // subject stayed when another category was chosen). Words the person typed
+        // themselves can be brought back for a few seconds.
+        final typed = _subject.text.trim();
+        final ownWords = typed.isNotEmpty && typed != _autoSubject;
         setState(() {
           _category = c.$1;
           _error = null;
-          // The category becomes the subject; only the description is left to type.
-          final now = _subject.text.trim();
-          if (now.isEmpty || now == _autoSubject) {
-            _autoSubject = tr(c.$3);
-            _subject.text = _autoSubject;
-          }
+          _autoSubject = tr(c.$3);
+          _subject.text = _autoSubject;
         });
+        if (ownWords) {
+          showUndoSnack(ScaffoldMessenger.of(context), SnackBar(
+            content: Text(tr('Kichwa kimebadilishwa')),
+            action: SnackBarAction(label: tr('Rudisha'), onPressed: () => setState(() => _subject.text = typed)),
+          ));
+        }
       },
       child: AnimatedContainer(
         duration: Motion.of(context, Motion.fast),

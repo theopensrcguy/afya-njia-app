@@ -50,7 +50,7 @@ const barBest = Color(0xFF145F4B);
 const chartPalette = [brandGreen, infoBlue, momoPurple, Color(0xFFC77700), mutedText];
 
 /// Payment colours, the same on every screen (home, reports).
-const paymentColors = {'cash': mintAccent, 'mobile': momoPurple, 'insurance': Color(0xFFE0A93B)};
+const paymentColors = {'cash': mintAccent, 'mobile': momoPurple, 'bank': Color(0xFF3E7C8C), 'insurance': Color(0xFFE0A93B)};
 
 /// The soft card used across the new screens.
 BoxDecoration softCard({double radius = 26}) => BoxDecoration(

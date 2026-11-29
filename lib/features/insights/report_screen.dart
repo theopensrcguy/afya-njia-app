@@ -16,6 +16,7 @@ import '../orders/reorder_screen.dart';
 import '../stock/product_stock_screen.dart';
 import '../stock/stock_screen.dart';
 import 'insight_parts.dart';
+import 'pnl_screen.dart';
 
 /// Ripoti ya biashara (v0.46, canvas 10): what an owner must know, in the
 /// order to act on it. A verdict in one sentence with four vitals, the three
@@ -195,6 +196,8 @@ class _ReportScreenState extends State<ReportScreen> {
                     padding: const EdgeInsets.fromLTRB(16, 0, 16, 40),
                     children: staggered([
                       _verdict(d),
+                      // v0.53.1: the full statement and the books, one tap from the report.
+                      if (widget.session.user!.can(Perm.viewCosts)) ...[const SizedBox(height: 10), BooksTiles(session: widget.session)],
                       const SizedBox(height: 14),
                       if (((d['actions'] as List?) ?? const []).isNotEmpty) _actions(d),
                       if (d['waterfall'] is Map) ...[const SizedBox(height: 14), _waterfall(d['waterfall'] as Map<String, dynamic>)],

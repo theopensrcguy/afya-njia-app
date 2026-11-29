@@ -23,4 +23,5 @@ abstract final class Perm {
   static const transferStock = 'transfer_stock';
   static const approveTransfers = 'approve_transfers';
   static const viewCustomers = 'view_customers';
+  static const manageSettings = 'manage_settings';
 }

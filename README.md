@@ -773,6 +773,66 @@ Built from canvas boards 10–14.
   - The payment panel below is unchanged.
 - Checked with the Dart analyzer only.
 
+### v0.54: Njia za malipo
+- **Mipangilio → Njia za malipo** (`_PaymentsScreen` in `settings_screen.dart`):
+  - Drag to order. Each way has a switch; Taslimu is "daima".
+  - The shop's own ways have ⋮ Badilisha / Ondoa. **Ongeza njia ya malipo** opens a sheet with name, Lipa number, Simu or Benki / kadi (locked once the way has sales) and "Onyesha namba kwenye risiti".
+  - Removed ways sit under Zilizoondolewa with **Rudisha**.
+- **Checkout:** the tiles follow the shop's order, four to a row, with an icon for each kind (a card icon for bank). Choosing a way with a number shows "Mteja alipe namba 512345". Split pay offers the same ways, up to 3 parts.
+  - The list comes from `GET me` → `payment_modes` (`Staff.paymentModes` → `setShopPaymentModes` in `core/format.dart`). An older server sends none, and the four built-in ways stay.
+- **Labels:** `partLabel()` names a sale part by its way ("M-Pesa"), and `paymentText()` uses it. The receipt dialog and WhatsApp text add "Lipa kwa: M-Pesa 512345" from `receipt.pay_numbers`. Mauzo and home count `bank` too.
+- Needs server v0.54. Checked with the Dart analyzer only.
+
+### v0.53: Faida na hasara, Daftari, "Ulilipa vipi?", Lipa msambazaji
+- **Fedha → Faida na hasara** (`insights/pnl_screen.dart`, needs `view_costs`):
+  - month arrows; a dark card with net profit (red if a loss), its margin, and last month;
+  - the statement: sales, discounts, cost of goods, gross profit, each expense type, losses and net profit, beside the same days last month;
+  - **share** opens the A4 page or the Excel book, or sends the link by WhatsApp, for the accountant.
+- **Fedha → Daftari** (`LedgerScreen`): whether the books balance (debit = credit), account chips (tap one for its statement with a running balance), and each entry with its debit and credit lines, plus **Pakia zaidi**.
+- **Pokea mzigo:** with a supplier chosen, "Ulilipa vipi?" chips: Taslimu, Simu, Benki, **Deni**. Deni means you owe the supplier, and it's sent as `payment_method`.
+- **Wasambazaji:** the list shows **Unadaiwa**. A supplier's page has a card (`suppliers/supplier_account.dart`) with what you owe, **Lipa** (amount, cash/mobile/bank, note), and the recent payments with ↺ to undo one with a reason.
+- **Omba msaada:** the subject (Kichwa) comes first, always shown. Choosing a category always writes its subject, and **Rudisha** brings back what you typed.
+- Needs server v0.53.
+- **v0.53.1, easier to find:** Faida na hasara and Daftari were two buttons at the very bottom of Fedha. Now:
+  - **Fedha:** the dark profit card opens the full statement ("Taarifa kamili ya faida na hasara →"), and two tiles sit right under it (`BooksTiles` in `pnl_screen.dart`). The bottom buttons are gone.
+  - **Ripoti:** the same two tiles, under the verdict.
+  - **Zaidi:** a new group **Fedha na ripoti** with Fedha, Ripoti, Faida na hasara, Daftari and Utabiri na watu. Search finds "faida" and "daftari" too.
+  - Only for someone who sees costs. No server change.
+
+### v0.52: Mipangilio, Kuanza, Kipya
+
+- **Mipangilio** (avatar menu, `features/settings/settings_screen.dart`): Duka, Risiti, Sheria za kuuza, Aina za bidhaa, Aina za matumizi, Vipimo, Bima, Kuagiza, Ruhusa zangu, Kipya.
+  - One `SettingsStore` holds `GET settings`; every section listens to it, so a change shows everywhere at once.
+  - The server decides who may change what. Sections a person can't change are left out, or shown read-only with a note saying who can change them.
+- **Risiti:**
+  - The logo is picked from the gallery (image_picker) and uploaded to `settings/logo`.
+  - Switches for logo, phone and seller.
+  - TIN and the closing words, with a receipt sample below that follows the typing.
+  - The WhatsApp receipt after a sale uses the shop's phone, TIN, seller choice and closing words (`checkout_screen.dart`).
+- **Types:** drag ⠿ to put them in order, ⋮ to rename or hide, and the hidden ones can be brought back.
+- **Bima:** `kInsurers` now comes from `GET me` (`setShopInsurers` in `Session`), so the till offers the insurers the shop takes.
+- **Home** (`features/settings/home_notes.dart`):
+  - A **Kipya** card after an update; × marks it seen.
+  - The owner's **Kuanza** card, a ring with the next step. Each step opens its screen (receive, stock, staff, the till) through `HomeScreen._openFromSettings`.
+- **Ruhusa zangu:** what you may do. For each missing permission, **Omba** opens WhatsApp to the owner with the request written.
+- `Perm.manageSettings`; `Staff` gains `insurers` and `receipt`.
+- Needs server v0.52.
+- **v0.52.1:**
+  - **Duka** opens read-only with **Badilisha**. Saving returns to it, with a green "saved at 15:48" note.
+  - **Risiti:**
+    - three designs as tappable cards with a small drawing each (Kawaida, Kisasa, Fupi), and 80 / 58 mm paper;
+    - the sample redraws in the chosen design and width.
+  - **Vipimo:** the shop's own units have ⋮ → rename / remove. Add a new one at the bottom, and bring a removed one back under "Zilizoondolewa".
+  - **Bima:** the shop's own insurers work the same way: rename (claims follow), remove (kept, can come back) and add.
+  - **Aina:** built-in types can't be renamed (⋮ only offers Ficha); the shop's own can.
+  - Needs server v0.52.1.
+
+### v0.51: Uza kwanza and Iliyokaa muda mrefu in Hisa
+- **Why:** sales already take the soonest-expiring batch first (FEFO), and that stays. What was missing was seeing what has **sat longest** (FIFO as a view): money not moving, even when its expiry is far off.
+- **Panga** (in Vichujio) has **Uza kwanza** (it was "Muda": soonest expiry first, the order sales use) and **Iliyokaa muda mrefu** (the oldest batch still holding stock first; products that are out go last).
+- Each row shows **"rafuni siku 94"** as a small pill under the name, always when sorting by it and otherwise once a product has sat 60+ days: blue, amber from 90, red from 180. It reads `shelf_days` from `GET stock` (server v0.51).
+- Checked with the Dart analyzer only.
+
 ### v0.50: Maandishi (text size and font), quieter counter rows
 - **Why:** the app followed the phone's own text size (iPhone Settings → Display → Text Size). On a phone set large, every screen shouted, and on the counter a long medicine name stacked into five lines beside its price.
 - **Maandishi** (avatar → Maandishi; `core/appearance.dart`):

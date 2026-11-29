@@ -365,6 +365,20 @@ Future<void> shareStaffList(BuildContext context, {required ApiClient api, requi
   }
 }
 
+// ------------------------------------------------------------ Faida na hasara (v0.53)
+
+/// The month's profit and loss with the Daftari, for an accountant: the A4
+/// page (print / PDF), the Excel book, WhatsApp or the link. 3 days.
+Future<void> shareFinance(BuildContext context, {required ApiClient api, required String month, required String format, required String how}) async {
+  try {
+    final r = await api.get('finance/export-link', query: {'month': month, 'format': format}) as Map<String, dynamic>;
+    if (!context.mounted) return;
+    await _deliver(context, how, '${r['url']}', tr('Faida na hasara:'), pop: false);
+  } on ApiException catch (e) {
+    if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+  }
+}
+
 // ------------------------------------------------------------ shared parts
 
 /// open: the page (print / PDF) or the Excel download; wa: WhatsApp with the

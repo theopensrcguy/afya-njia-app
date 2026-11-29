@@ -245,6 +245,13 @@ class _StockScreenState extends State<StockScreen> {
         rows.sort((a, b) => asInt(a['on_hand']).compareTo(asInt(b['on_hand'])));
       case 'muda':
         rows.sort((a, b) => (daysToExpiry(a) ?? 1 << 30).compareTo(daysToExpiry(b) ?? 1 << 30));
+      case 'rafuni':
+        // Longest on the shelf first; products with no stock (no shelf age) go last.
+        int age(Map p) => asInt(p['on_hand']) > 0 && p['shelf_days'] != null ? asInt(p['shelf_days']) : -1;
+        rows.sort((a, b) {
+          final c = age(b).compareTo(age(a));
+          return c != 0 ? c : byName(a, b);
+        });
       case 'thamani':
         rows.sort((a, b) => asInt(b['value_at_cost']).compareTo(asInt(a['value_at_cost'])));
       case 'bei':
@@ -573,7 +580,9 @@ class _StockScreenState extends State<StockScreen> {
     ('mpya', 'Mpya · inasubiri mzigo', null),
   ];
 
-  static const _sorts = <(String, String)>[('hali', 'Hali'), ('jina', 'Jina'), ('hisa', 'Hisa kidogo'), ('muda', 'Muda'), ('bei', 'Bei'), ('thamani', 'Thamani')];
+  // 'muda' is FEFO (soonest expiry: how sales take stock). 'rafuni' is FIFO as a view (v0.51):
+  // what arrived longest ago and is still sitting. Selling itself always stays FEFO.
+  static const _sorts = <(String, String)>[('hali', 'Hali'), ('jina', 'Jina'), ('muda', 'Uza kwanza'), ('rafuni', 'Iliyokaa muda mrefu'), ('hisa', 'Hisa kidogo'), ('bei', 'Bei'), ('thamani', 'Thamani')];
 
   /// "Vichujio (n)" folds open into Aina (many), Hali, Bei and Panga; folded,
   /// what is chosen stays visible as tokens you can remove one by one.
@@ -842,6 +851,7 @@ class _StockScreenState extends State<StockScreen> {
         ? tr('ina zilizoisha muda')
         : (days == null ? null : tr('inaisha :a', {'a': spanText(days)}));
     final expHot = p['is_expired'] == true || p['is_expiring'] == true;
+    final shelf = !out && p['shelf_days'] != null ? asInt(p['shelf_days']) : null;
 
     Widget tag(String text, Color bg, Color fg) => Container(
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
@@ -910,6 +920,11 @@ class _StockScreenState extends State<StockScreen> {
                           if (p['needs_price'] == true) tag(tr('Haina bei'), const Color(0xFFFDF1E3), const Color(0xFF7A4A12)),
                           if (expText != null)
                             Text(expText, style: TextStyle(fontSize: 12, color: expHot ? look.ink : _muted, fontWeight: expHot ? FontWeight.w700 : FontWeight.w500)),
+                          // How long the oldest batch has sat: always when sorting by it, otherwise from 60 days.
+                          if (shelf != null && (_sort == 'rafuni' || shelf >= 60))
+                            tag(tr('rafuni siku :n', {'n': '$shelf'}),
+                                shelf >= 180 ? const Color(0xFFFBE9E6) : (shelf >= 90 ? const Color(0xFFFDF1E3) : const Color(0xFFE7F0FD)),
+                                shelf >= 180 ? const Color(0xFFA33A26) : (shelf >= 90 ? const Color(0xFF7A4A12) : const Color(0xFF2F5FC4))),
                         ]),
                         const SizedBox(height: 7),
                         ClipRRect(

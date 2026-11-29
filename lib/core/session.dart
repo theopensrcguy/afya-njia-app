@@ -5,9 +5,11 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../models/staff.dart';
+import 'format.dart' show setShopPaymentModes;
 import 'api_client.dart';
 import 'i18n.dart';
 import 'ids.dart';
+import '../features/insurance/insurance_form.dart' show setShopInsurers;
 
 /// Who is signed in on this phone, and the token that proves it.
 ///
@@ -43,6 +45,8 @@ class Session extends ChangeNotifier {
     if (token != null && userJson != null) {
       api.token = token;
       user = Staff.fromJson(jsonDecode(userJson) as Map<String, dynamic>);
+      setShopInsurers(user!.insurers);
+      setShopPaymentModes(user!.paymentModes);
     }
     restored = true;
     notifyListeners();
@@ -96,6 +100,8 @@ class Session extends ChangeNotifier {
 
     api.token = data['token'] as String;
     user = Staff.fromJson(data['user'] as Map<String, dynamic>);
+    setShopInsurers(user!.insurers);
+    setShopPaymentModes(user!.paymentModes);
     await _storage.write(key: _tokenKey, value: api.token);
     await _storage.write(key: _userKey, value: jsonEncode(user!.toJson()));
     await _syncLanguage();
@@ -112,6 +118,8 @@ class Session extends ChangeNotifier {
     }) as Map<String, dynamic>;
     api.token = data['token'] as String;
     user = Staff.fromJson(data['user'] as Map<String, dynamic>);
+    setShopInsurers(user!.insurers);
+    setShopPaymentModes(user!.paymentModes);
     await _storage.write(key: _tokenKey, value: api.token);
     await _storage.write(key: _userKey, value: jsonEncode(user!.toJson()));
     notifyListeners();
@@ -150,6 +158,8 @@ class Session extends ChangeNotifier {
           || fresh.readOnly != user?.readOnly || fresh.otherShops != user?.otherShops || fresh.canPayOnline != user?.canPayOnline
           || fresh.subscription?['status'] != user?.subscription?['status'] || fresh.isSaolaWorkspace != user?.isSaolaWorkspace;
       user = fresh;
+      setShopInsurers(fresh.insurers);
+      setShopPaymentModes(fresh.paymentModes);
       await _storage.write(key: _userKey, value: jsonEncode(fresh.toJson()));
       // Switched language on the web (or another phone)? Follow it here.
       await lang.apply(fresh.locale);

@@ -8,6 +8,8 @@ import '../../core/smooth.dart';
 import 'expenses_insight_screen.dart';
 import 'forecast_screen.dart';
 import 'report_screen.dart';
+import 'pnl_screen.dart';
+import '../../core/permissions.dart';
 import 'insight_parts.dart';
 
 /// Fedha (v0.45, canvas screen 7): the month's money in one place. Profit
@@ -165,7 +167,13 @@ class _FinanceScreenState extends State<FinanceScreen> {
             query: {'month': _key},
             skeleton: const Column(children: [CardSkeleton(height: 190), SizedBox(height: 14), CardSkeleton(height: 240)]),
             builder: (context, d, _) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: staggered([
-              _hero(d, prevName),
+              // v0.53.1: the profit card opens the full statement; the books sit right under it.
+              if (widget.session.user!.can(Perm.viewCosts)) ...[
+                Pressable(onTap: () => _open(PnlScreen(session: widget.session, month: _month)), child: _hero(d, prevName, more: true)),
+                const SizedBox(height: 10),
+                BooksTiles(session: widget.session, month: _month),
+              ] else
+                _hero(d, prevName),
               const SizedBox(height: 14),
               _chart(d, prevName),
               if (d['target'] != null) ...[const SizedBox(height: 14), _target(d)],
@@ -182,6 +190,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
           ]),
           const SizedBox(height: 10),
           _link(Icons.query_stats_rounded, tr('Ripoti ya biashara: mambo ya kufanya'), () => _open(ReportScreen(session: widget.session))),
+
         ],
       ),
     );
@@ -200,7 +209,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
 
   // ------------------------------------------------------------ hero
 
-  Widget _hero(Map<String, dynamic> d, String prevName) {
+  Widget _hero(Map<String, dynamic> d, String prevName, {bool more = false}) {
     final hasCosts = d['net'] != null;
     final main = hasCosts ? asInt(d['net']) : asInt(d['sales']);
     Widget part(String label, int? v) => Expanded(
@@ -236,6 +245,14 @@ class _FinanceScreenState extends State<FinanceScreen> {
           if (hasCosts) part(tr('Gharama ya dawa'), asInt(d['cost'])),
           if (hasCosts) part(tr('Matumizi'), asInt(d['expenses'])),
         ]),
+        if (more) ...[
+          const SizedBox(height: 12),
+          Row(children: [
+            Text(tr('Taarifa kamili ya faida na hasara'), style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: Color(0xFF8FE3BF))),
+            const SizedBox(width: 4),
+            const Icon(Icons.arrow_forward_rounded, size: 16, color: Color(0xFF8FE3BF)),
+          ]),
+        ],
       ]),
     );
   }

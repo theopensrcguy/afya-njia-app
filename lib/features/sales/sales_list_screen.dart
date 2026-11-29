@@ -113,7 +113,8 @@ class _SalesListScreenState extends State<SalesListScreen> {
   /// Each sale as its payment parts: {method: amount}.
   Map<String, int> _parts(Map<String, dynamic> s) {
     final parts = (s['payments'] as List?)?.cast<Map<String, dynamic>>() ?? const [];
-    if (parts.isNotEmpty) return {for (final p in parts) '${p['method']}': asInt(p['amount'])};
+    // Two parts of one kind (M-Pesa + Mixx, v0.54) add up under "Simu".
+    if (parts.isNotEmpty) return parts.fold<Map<String, int>>({}, (m, p) => m..update('${p['method']}', (v) => v + asInt(p['amount']), ifAbsent: () => asInt(p['amount'])));
     return {'${s['payment_method']}': asInt(s['total'])};
   }
 
@@ -295,7 +296,7 @@ class _SalesListScreenState extends State<SalesListScreen> {
           const SizedBox(height: 10),
           Wrap(spacing: 8, runSpacing: 8, children: [
             ChoiceChipX(label: tr('Zote'), selected: _pay == 'all', count: done.length, onTap: () => setState(() => _pay = 'all')),
-            for (final k in const ['cash', 'mobile', 'insurance', 'credit'])
+            for (final k in const ['cash', 'mobile', 'bank', 'insurance', 'credit'])
               if ((counts[k] ?? 0) > 0)
                 ChoiceChipX(label: paymentLabels[k] ?? k, selected: _pay == k, count: counts[k], onTap: () => setState(() => _pay = k)),
             if (voided > 0)
@@ -327,7 +328,7 @@ class _SalesListScreenState extends State<SalesListScreen> {
     for (final s in done) {
       _parts(s).forEach((k, v) => pay[k] = (pay[k] ?? 0) + v);
     }
-    const looks = [('cash', kMint), ('mobile', Color(0xFF8FB2FF)), ('insurance', Color(0xFFF2C46B)), ('credit', Color(0xFFF9B4A6))];
+    const looks = [('cash', kMint), ('mobile', Color(0xFF8FB2FF)), ('bank', Color(0xFF7FC8D6)), ('insurance', Color(0xFFF2C46B)), ('credit', Color(0xFFF9B4A6))];
     final parts = [for (final l in looks) if ((pay[l.$1] ?? 0) > 0) l];
     return Container(
       padding: const EdgeInsets.all(20),

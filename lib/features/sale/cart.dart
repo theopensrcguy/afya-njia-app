@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../../core/ids.dart';
+import '../../core/format.dart' show shopPayKeys;
 import '../../models/product.dart';
 
 /// One product in the basket, sold in ONE unit (kidonge, kadi or boksi).
@@ -22,7 +23,7 @@ class CartLine {
 class PaymentPart {
   PaymentPart(this.method, [this.amount = 0]);
 
-  String method; // cash | mobile | insurance
+  String method; // cash | mobile | insurance | credit | pm:5 (the shop's own way, v0.54)
   int amount; // TSh; for the LAST row of a split it is worked out (the rest)
 }
 
@@ -49,11 +50,20 @@ class Cart extends ChangeNotifier {
   /// discount or a quantity changes afterwards.
   List<PaymentPart>? split;
 
-  static const methods = ['cash', 'mobile', 'insurance', 'credit'];
+  static const builtIn = ['cash', 'mobile', 'insurance', 'credit'];
+
+  /// The shop's ways in its order (Mipangilio → Njia za malipo), or the four built-in ones.
+  static List<String> get methods {
+    final shop = shopPayKeys;
+    return shop.isEmpty ? builtIn : shop;
+  }
 
   /// Deni is offered only to someone allowed to sell on credit (set by the counter).
   bool creditAllowed = false;
   List<String> get allowedMethods => [for (final m in methods) if (m != 'credit' || creditAllowed) m];
+
+  /// The server takes up to three parts.
+  int get maxParts => allowedMethods.length < 3 ? allowedMethods.length : 3;
 
   /// The customer: who takes the credit part, or (on any sale) someone who agreed to be kept
   /// on record: {id, name, phone, consent, credit_status, available, owes} from GET customers.
@@ -191,8 +201,9 @@ class Cart extends ChangeNotifier {
   /// so the typed row is the non-cash one and cash takes the rest.
   void startSplit() {
     if (!canEdit) return;
+    final other = allowedMethods.firstWhere((m) => m != 'cash', orElse: () => 'mobile');
     split = paymentMethod == 'cash'
-        ? [PaymentPart('mobile'), PaymentPart('cash')]
+        ? [PaymentPart(other), PaymentPart('cash')]
         : [PaymentPart(paymentMethod), PaymentPart('cash')];
     notifyListeners();
   }
@@ -217,7 +228,7 @@ class Cart extends ChangeNotifier {
 
   /// A third way (e.g. insurance + M-Pesa + cash), typed, before "the rest".
   void addSplitPart() {
-    if (!canEdit || split == null || split!.length >= allowedMethods.length) return;
+    if (!canEdit || split == null || split!.length >= maxParts) return;
     final used = split!.map((p) => p.method).toSet();
     split!.insert(split!.length - 1, PaymentPart(allowedMethods.firstWhere((m) => !used.contains(m))));
     notifyListeners();

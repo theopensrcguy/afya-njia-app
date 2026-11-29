@@ -41,6 +41,10 @@ class ReceiveScreen extends StatefulWidget {
 class _ReceiveScreenState extends State<ReceiveScreen> {
   List<Map<String, dynamic>> _suppliers = [];
   late int? _supplierId = widget.supplierId;
+
+  /// v0.53 "Ulilipa vipi?": cash | mobile | bank | credit (owed to the supplier).
+  /// The Daftari puts the delivery against it; credit adds to "Lipa msambazaji".
+  String _paid = 'cash';
   final _invoice = TextEditingController();
   final _invoiceTotal = TextEditingController();
   late final List<ReceiveLine> _lines = [...widget.initialLines];
@@ -210,6 +214,8 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
         'supplier_id': _supplierId,
         'invoice_number': _invoice.text.trim().isEmpty ? null : _invoice.text.trim(),
         'invoice_total': moneyValue(_invoiceTotal.text),
+        // No supplier (stock the shop already had) isn't bought: no payment.
+        if (_supplierId != null) 'payment_method': _paid,
         'lines': [for (final l in _lines) l.toJson()],
       }) as Map<String, dynamic>;
 
@@ -483,6 +489,36 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
           ),
         ),
       ),
+      if (_supplierId != null) ...[
+        const SizedBox(height: 14),
+        Text(tr('Ulilipa vipi?'), style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: mutedText)),
+        const SizedBox(height: 8),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          for (final m in [('cash', tr('Taslimu'), Icons.payments_outlined), ('mobile', tr('Simu'), Icons.phone_android_rounded),
+              ('bank', tr('Benki'), Icons.account_balance_outlined), ('credit', tr('Deni'), Icons.schedule_rounded)])
+            ChoiceChip(
+              selected: _paid == m.$1,
+              avatar: Icon(m.$3, size: 16, color: _paid == m.$1 ? Colors.white : inkColor),
+              label: Text(m.$2),
+              showCheckmark: false,
+              selectedColor: m.$1 == 'credit' ? warnAmber : brandGreen,
+              labelStyle: TextStyle(color: _paid == m.$1 ? Colors.white : inkColor, fontWeight: FontWeight.w600),
+              onSelected: (_) {
+                tick();
+                setState(() => _paid = m.$1);
+              },
+            ),
+        ]),
+        AnimatedSize(
+          duration: Motion.of(context, Motion.base),
+          child: _paid == 'credit'
+              ? Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text(tr('Utadaiwa na msambazaji. Lipa baadaye kwenye Wasambazaji → Lipa.'), style: const TextStyle(fontSize: 12, color: warnAmber)),
+                )
+              : const SizedBox(width: double.infinity),
+        ),
+      ],
     ]);
   }
 

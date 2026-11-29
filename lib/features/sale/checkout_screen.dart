@@ -5,7 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../core/api_client.dart';
 import '../../core/brand.dart';
 import '../../core/dialogs.dart';
-import '../../core/format.dart' show paymentLabels;
+import '../../core/format.dart' show paymentLabels, partLabel, payNumberOf, payKindOf;
 import '../../core/money.dart';
 import '../../core/units.dart';
 import '../credit/customer_picker.dart';
@@ -103,6 +103,9 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     return [
       '*${shop['name'] ?? ''}*',
       if ((shop['location'] ?? '').toString().isNotEmpty) '${shop['location']}',
+      // Mipangilio (v0.52): the shop's number and TIN, when it chose to show them.
+      if ((shop['phone'] ?? '').toString().isNotEmpty) '${tr('Simu')}: ${shop['phone']}',
+      if ((shop['tin'] ?? '').toString().isNotEmpty) 'TIN: ${shop['tin']}',
       '${tr('Risiti')} ${sale['receipt_number']}',
       '',
       for (final l in _cart.lines)
@@ -110,11 +113,17 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       '',
       if (discount > 0) '${tr('Punguzo')}: -${formatTsh(discount)}',
       '*${tr('Jumla')}: ${formatTsh(sale['total'] as int)}*',
-      for (final p in parts) '${paymentLabels[p['method']] ?? p['method']}: ${formatTsh(p['amount'] as int)}',
+      for (final p in parts) '${partLabel(p)}: ${formatTsh(p['amount'] as int)}',
+      // v0.54: "Lipa kwa: M-Pesa 512345", the numbers the shop wants on receipts.
+      if (((shop['pay_numbers'] as List?) ?? const []).isNotEmpty) ...[
+        '',
+        tr('Lipa kwa:'),
+        for (final n in (shop['pay_numbers'] as List).cast<Map>()) '${n['name']} ${n['number']}',
+      ],
       '',
       if (_cart.customer != null && parts.any((p) => p['method'] == 'credit')) '${tr('Deni la')}: ${_cart.customer!['name']}',
-      if (sale['seller'] != null) tr('Umehudumiwa na :name', {'name': sale['seller']}),
-      tr('Asante!'),
+      if (sale['seller'] != null && shop['show_seller'] != false) tr('Umehudumiwa na :name', {'name': sale['seller']}),
+      (shop['footer'] ?? '').toString().isNotEmpty ? '${shop['footer']}' : tr('Asante!'),
     ].join('\n');
   }
 
@@ -167,7 +176,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
             if ((sale['payments'] as List?)?.length case final n? when n > 1) ...[
               const SizedBox(height: 6),
               for (final p in (sale['payments'] as List).cast<Map<String, dynamic>>())
-                Text('${paymentLabels[p['method']] ?? p['method']}: ${formatTsh(p['amount'] as int)}', style: const TextStyle(color: mutedText)),
+                Text('${partLabel(p)}: ${formatTsh(p['amount'] as int)}', style: const TextStyle(color: mutedText)),
             ],
             if (remindOn != null) ...[
               const SizedBox(height: 10),
@@ -268,6 +277,15 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       ),
     );
   }
+
+  static IconData _payIcon(String key) => switch (payKindOf(key)) {
+        'cash' => Icons.payments_outlined,
+        'mobile' => Icons.phone_android_rounded,
+        'bank' => Icons.credit_card_rounded,
+        'insurance' => Icons.health_and_safety_outlined,
+        'credit' => Icons.account_balance_wallet_outlined,
+        _ => Icons.payments_outlined,
+      };
 
   Widget _payTile(String method, IconData icon) {
     final on = _cart.paymentMethod == method;
@@ -611,20 +629,32 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
               const SizedBox(height: 8),
               if (_cart.isSplit) _buildSplit() else ...[
                 // Equal tiles with an icon: every label fits ("Insurance" used to wrap).
-                Row(children: [
-                  for (final (v, icon) in [
-                    ('cash', Icons.payments_outlined),
-                    ('mobile', Icons.phone_android_rounded),
-                    ('insurance', Icons.health_and_safety_outlined),
-                    if (_cart.creditAllowed) ('credit', Icons.account_balance_wallet_outlined),
-                  ])
-                    Expanded(
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 3),
-                        child: _payTile(v, icon),
-                      ),
-                    ),
-                ]),
+                // v0.54: the shop's ways in its order, four to a row.
+                for (var r = 0; r < _cart.allowedMethods.length; r += 4)
+                  Padding(
+                    padding: EdgeInsets.only(top: r == 0 ? 0 : 6),
+                    child: Row(children: [
+                      for (var i = r; i < r + 4; i++)
+                        Expanded(
+                          child: i < _cart.allowedMethods.length
+                              ? Padding(padding: const EdgeInsets.symmetric(horizontal: 3), child: _payTile(_cart.allowedMethods[i], _payIcon(_cart.allowedMethods[i])))
+                              : const SizedBox.shrink(),
+                        ),
+                    ]),
+                  ),
+                if (payNumberOf(_cart.paymentMethod) case final n?)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
+                    child: Row(children: [
+                      const Icon(Icons.info_outline_rounded, size: 16, color: mutedText),
+                      const SizedBox(width: 6),
+                      Expanded(child: Text.rich(TextSpan(style: const TextStyle(fontSize: 13, color: mutedText), children: [
+                        TextSpan(text: tr('Mteja alipe namba')),
+                        const TextSpan(text: ' '),
+                        TextSpan(text: n, style: const TextStyle(fontWeight: FontWeight.w800, color: inkColor)),
+                      ]))),
+                    ]),
+                  ),
                 Align(
                   alignment: Alignment.centerLeft,
                   child: TextButton.icon(
@@ -835,7 +865,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
             ]),
           ),
         Row(children: [
-          if (parts.length < _cart.allowedMethods.length)
+          if (parts.length < _cart.maxParts)
             TextButton(onPressed: _cart.canEdit ? _cart.addSplitPart : null, child: const T('+ njia nyingine')),
           const Spacer(),
           if (problem != null)

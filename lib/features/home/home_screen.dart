@@ -37,8 +37,11 @@ import '../insights/expenses_insight_screen.dart';
 import '../insights/finance_screen.dart';
 import '../insights/forecast_screen.dart';
 import '../insights/report_screen.dart';
+import '../insights/pnl_screen.dart';
 import '../insurance/claims_screen.dart';
 import '../insights/insight_parts.dart' show kDeep, kInk, kMint;
+import '../settings/home_notes.dart';
+import '../settings/settings_screen.dart';
 import 'widgets/owner_home.dart';
 import 'widgets/recent_sales_card.dart';
 import 'widgets/saola_home.dart';
@@ -140,6 +143,23 @@ class _HomeScreenState extends State<HomeScreen> {
     if (mounted) _load();
   }
 
+  /// Kuanza (v0.52): a getting-started step opens its screen from here.
+  void _openFromSettings(BuildContext from, String screen) {
+    final s = widget.session;
+    final Widget? target = switch (screen) {
+      'receive' => ReceiveScreen(session: s),
+      'stock' => StockScreen(session: s),
+      'staff' => StaffPermissionsScreen(session: s),
+      'sell' => CounterScreen(session: s),
+      _ => null,
+    };
+    if (target == null) {
+      Navigator.of(from).popUntil((r) => r.isFirst);
+      return;
+    }
+    Navigator.of(from).push(MaterialPageRoute(builder: (_) => target));
+  }
+
   String _money(int amount) => _hidden ? tr('TSh ••••••') : formatTsh(amount);
 
   // ---------------------------------------------------------------- layout
@@ -162,6 +182,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     const SizedBox(height: 14),
                     if (_error != null) _errorBox(),
                     ?_billingBanner(),
+                    if (!_saola) HomeNotes(session: widget.session, refreshTick: _tick, openScreen: _openFromSettings),
                     if (_saola)
                       SaolaHome(session: widget.session, refreshTick: _tick, onSwitchShop: () => _open(MyShopsScreen(session: widget.session)))
                     else ...[
@@ -368,6 +389,8 @@ class _HomeScreenState extends State<HomeScreen> {
               if (_can(Perm.manageDevices))
                 item(Icons.phonelink_lock, tr('Vifaa'), tr('Simu na kompyuta zinazoruhusiwa'), () => go(DevicesScreen(session: s))),
               item(Icons.support_agent_rounded, tr('Msaada'), tr('Uliza Saola, ona majibu'), () => go(SupportScreen(session: s))),
+              item(Icons.tune_rounded, tr('Mipangilio'), u.isOwner || _can(Perm.manageSettings) ? tr('Risiti na nembo, aina, vipimo, bima') : tr('Ruhusa zangu, kipya'),
+                  () => go(SettingsScreen(session: s, openScreen: _openFromSettings))),
               item(Icons.text_fields_rounded, tr('Maandishi'), tr(':s · :f', {'s': Appearance.sizeLabel(appearance.size), 'f': Appearance.fontLabel(appearance.font)}), () {
                 Navigator.of(sheet).pop();
                 showAppearanceSheet(context);
@@ -534,7 +557,7 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget _paymentRows(Map<String, int> byPayment) {
     return Column(
       children: [
-        for (final method in const ['cash', 'mobile', 'insurance'])
+        for (final method in ['cash', 'mobile', 'insurance', if ((byPayment['bank'] ?? 0) > 0) 'bank'])
           Padding(
             padding: const EdgeInsets.only(top: 6),
             child: Row(
@@ -920,14 +943,21 @@ class _HomeScreenState extends State<HomeScreen> {
       if (_can(Perm.receive))
         _MoreItem('stock', Icons.table_chart_outlined, tr('Ingiza kwa wingi'), wide ? tr('Hisa ya mwanzo, mizigo mikubwa') : tr('Bora kwenye kompyuta'),
             () => _open(BulkEntryScreen(session: widget.session))),
+      // Fedha na ripoti (v0.53.1): money in one group, the statement and the books with it.
       if (_can(Perm.viewShopSales))
-        _MoreItem('day', Icons.query_stats_rounded, tr('Ripoti'), tr('Mambo ya kujua na ya kufanya: faida, 80/20, hisa, madeni'),
-            () => _open(ReportScreen(session: widget.session))),
-      if (_can(Perm.viewShopSales))
-        _MoreItem('stock', Icons.bar_chart_rounded, tr('Fedha'), tr('Faida, matumizi, pesa iliyoingia na kutoka'),
+        _MoreItem('money', Icons.bar_chart_rounded, tr('Fedha'), tr('Faida, matumizi, pesa iliyoingia na kutoka'),
             () => _open(FinanceScreen(session: widget.session))),
       if (_can(Perm.viewShopSales))
-        _MoreItem('stock', Icons.insights_rounded, tr('Utabiri na watu'), tr('Mwezi utafika wapi, wauzaji, zilizolala'),
+        _MoreItem('money', Icons.query_stats_rounded, tr('Ripoti'), tr('Mambo ya kujua na ya kufanya: faida, 80/20, hisa, madeni'),
+            () => _open(ReportScreen(session: widget.session))),
+      if (_can(Perm.viewShopSales) && _can(Perm.viewCosts))
+        _MoreItem('money', Icons.balance_rounded, tr('Faida na hasara'), tr('Taarifa ya mwezi, kwa mhasibu'),
+            () => _open(PnlScreen(session: widget.session))),
+      if (_can(Perm.viewShopSales) && _can(Perm.viewCosts))
+        _MoreItem('money', Icons.menu_book_rounded, tr('Daftari'), tr('Kila tukio kwa debit na credit'),
+            () => _open(LedgerScreen(session: widget.session, month: DateTime(DateTime.now().year, DateTime.now().month)))),
+      if (_can(Perm.viewShopSales))
+        _MoreItem('money', Icons.insights_rounded, tr('Utabiri na watu'), tr('Mwezi utafika wapi, wauzaji, zilizolala'),
             () => _open(ForecastScreen(session: widget.session))),
       // Duka na watu
       if (u.isOwner || u.otherShops > 0)
@@ -979,6 +1009,7 @@ class _MoreScreenState extends State<_MoreScreen> {
   static const _sections = [
     ('day', 'Kila siku', Icons.today_rounded, Color(0xFF1B7F64)),
     ('stock', 'Hisa na mizigo', Icons.inventory_2_outlined, Color(0xFF2F5FC4)),
+    ('money', 'Fedha na ripoti', Icons.account_balance_outlined, Color(0xFF0E5A44)),
     ('shop', 'Duka na watu', Icons.groups_outlined, Color(0xFF6E5A9E)),
   ];
 

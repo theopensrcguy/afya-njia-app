@@ -3,17 +3,49 @@
 import 'i18n.dart';
 import 'units.dart';
 
-/// How each payment method is called, in the chosen language.
-Map<String, String> get paymentLabels =>
-    {'cash': tr('Taslimu'), 'mobile': lang.isEnglish ? 'Mobile money' : 'Simu', 'insurance': tr('Bima'), 'credit': tr('Deni'), 'mixed': tr('Mchanganyiko')};
+/// v0.54 Njia za malipo: the shop's ways, in its order, from GET me
+/// (Session sets it): [{key, method, mode_id, label, number}].
+List<Map<String, dynamic>> _shopPay = const [];
+void setShopPaymentModes(List<Map<String, dynamic>> list) => _shopPay = List.unmodifiable(list);
+
+/// The keys the checkout offers ("cash", "mobile", "pm:5"…); empty from an older server.
+List<String> get shopPayKeys => [for (final p in _shopPay) '${p['key']}'];
+
+/// The Lipa number to tell the customer for this way, if it has one.
+String? payNumberOf(String key) {
+  for (final p in _shopPay) {
+    if (p['key'] == key && '${p['number'] ?? ''}'.isNotEmpty) return '${p['number']}';
+  }
+  return null;
+}
+
+/// cash | mobile | bank | insurance | credit: for the icon.
+String payKindOf(String key) {
+  for (final p in _shopPay) {
+    if (p['key'] == key) return '${p['method']}';
+  }
+  return key;
+}
+
+/// How each payment method is called, in the chosen language (and the shop's own ways by key).
+Map<String, String> get paymentLabels => {
+      'cash': tr('Taslimu'), 'mobile': lang.isEnglish ? 'Mobile money' : 'Simu', 'bank': tr('Benki / kadi'), 'insurance': tr('Bima'), 'credit': tr('Deni'),
+      'mixed': tr('Mchanganyiko'),
+      for (final p in _shopPay) if ('${p['key']}'.startsWith('pm:')) '${p['key']}': '${p['label']}',
+    };
+
+/// One part of a sale from the server: the shop's own way by its name ("M-Pesa").
+String partLabel(Map<String, dynamic> p) =>
+    p['mode_id'] != null && '${p['label'] ?? ''}'.isNotEmpty ? '${p['label']}' : (paymentLabels[p['method']] ?? '${p['method']}');
 
 /// How a sale was paid, for a list: "Taslimu", or for a split sale
 /// "Simu 15,000 + Taslimu 5,000" (from the server's `payments`).
 String paymentText(Map<String, dynamic> sale) {
   final parts = (sale['payments'] as List?)?.cast<Map<String, dynamic>>() ?? const [];
   if (parts.length > 1) {
-    return parts.map((p) => '${paymentLabels[p['method']] ?? p['method']} ${_thousands(p['amount'] as int)}').join(' + ');
+    return parts.map((p) => '${partLabel(p)} ${_thousands(p['amount'] as int)}').join(' + ');
   }
+  if (parts.length == 1) return partLabel(parts.first);
   final m = sale['payment_method'];
   return paymentLabels[m] ?? '$m';
 }

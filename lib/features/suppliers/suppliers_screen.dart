@@ -4,6 +4,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../core/api_client.dart';
 import '../../core/format.dart';
 import '../../core/i18n.dart';
+import 'supplier_account.dart';
 import '../../core/money.dart';
 import '../../core/permissions.dart';
 import '../../core/session.dart';
@@ -301,6 +302,13 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
               ]),
               const SizedBox(height: 12),
               Wrap(spacing: 6, runSpacing: 6, children: [
+                // v0.53: what credit deliveries left owing.
+                if (asInt(s['owed'] ?? 0) > 0)
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                    decoration: BoxDecoration(color: const Color(0xFFFDF1DC), borderRadius: BorderRadius.circular(99)),
+                    child: Text(tr('Unadaiwa :a', {'a': tshShort(asInt(s['owed']))}), style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFF8A5300))),
+                  ),
                 chip(last == null ? tr('bado hakuna mzigo') : (last == 0 ? tr('mzigo wa mwisho: leo') : tr('mzigo wa mwisho: siku :n', {'n': last}))),
                 if (rhythm != null) chip(tr('kila siku :n', {'n': rhythm})),
                 if (orders > 0)
@@ -394,6 +402,11 @@ class _SupplierDetailScreenState extends State<SupplierDetailScreen> {
                 _head(s),
                 const SizedBox(height: 14),
                 _actions(s),
+                // v0.53 Lipa msambazaji: what credit deliveries left owing.
+                if (SupplierOwedCard.allowed(widget.session)) ...[
+                  const SizedBox(height: 14),
+                  SupplierOwedCard(key: ValueKey('owed$_tick'), session: widget.session, supplierId: widget.supplierId, name: '${s['name']}'),
+                ],
                 const SizedBox(height: 14),
                 _stats(s),
                 for (final o in ((s['open_order_list'] as List?) ?? const []).cast<Map<String, dynamic>>()) ...[const SizedBox(height: 10), _order(o)],

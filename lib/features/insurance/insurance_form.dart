@@ -4,7 +4,12 @@ import '../../core/i18n.dart';
 import '../../core/smooth.dart';
 
 /// The insurers most shops see (the server keeps the same list); any other can be typed.
-const kInsurers = ['NHIF', 'Jubilee', 'Strategis', 'AAR', 'Assemble', 'Britam', 'Sanlam', 'Heritage', 'Milembe', 'Reliance', 'ZHSF'];
+const kStandardInsurers = ['NHIF', 'Jubilee', 'Strategis', 'AAR', 'Assemble', 'Britam', 'Sanlam', 'Heritage', 'Milembe', 'Reliance', 'ZHSF'];
+
+/// Mipangilio (v0.52): the ones this shop takes, from GET me (Session sets it).
+List<String> _shopInsurers = kStandardInsurers;
+List<String> get kInsurers => _shopInsurers;
+void setShopInsurers(List<String> list) => _shopInsurers = list.isEmpty ? kStandardInsurers : List.unmodifiable(list);
 
 /// Without these three the insurer won't pay.
 const kInsuranceRequired = ['insurer', 'member_number', 'patient_name'];
