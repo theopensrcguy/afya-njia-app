@@ -317,8 +317,9 @@ class Cart extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// The body for POST /api/sales.
-  Map<String, dynamic> toRequest() => {
+  /// The body for POST /api/sales. [withPrices] (v0.56, a sale kept offline):
+  /// each line also says the price the customer paid for one unit.
+  Map<String, dynamic> toRequest({bool withPrices = false}) => {
         'client_uuid': saleId,
         'items': [
           for (final line in _lines.values)
@@ -327,6 +328,7 @@ class Cart extends ChangeNotifier {
               'quantity': line.quantity,
               // The server charges this unit's price and takes quantity × size from stock.
               if (line.unit.id != null) 'unit_id': line.unit.id,
+              if (withPrices) 'price': line.unit.price,
             },
         ],
         // Paid in parts: the server checks they add up to the total exactly.

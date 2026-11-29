@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -47,6 +48,9 @@ import 'widgets/recent_sales_card.dart';
 import 'widgets/saola_home.dart';
 import 'widgets/stock_insight_card.dart';
 import '../../core/i18n.dart';
+import '../../core/offline_banner.dart';
+import '../../core/offline_sales.dart';
+import '../sales/offline_issues.dart';
 
 /// After login. Owner (v0.45, canvas "Nyumbani mpya"): a compact header, one
 /// period switch, the dark sales card with the goal gauge, round quick
@@ -100,12 +104,25 @@ class _HomeScreenState extends State<HomeScreen> {
     });
   }
 
+  /// v0.56: keep the shop's products on the phone for selling with no network,
+  /// and send what was sold offline. Quiet: the queue screen shows the details.
+  Future<void> _offline() async {
+    final u = widget.session.user;
+    if (u == null || _saola || !_can(Perm.sell)) return;
+    final o = OfflineSales.instance;
+    await o.open(u.pharmacyId);
+    o.startAutoSync(_api, () => widget.session.user?.id ?? 0);
+    await o.sync(_api, u.id);
+    await o.refreshCatalogue(_api);
+  }
+
   Future<void> _load() async {
     setState(() => _error = null);
     try {
       // Both requests at once: the screen waits for the slower one, not for both in a row.
       // Permissions may have changed since last time (granted, revoked, expired).
       await widget.session.refreshMe();
+      unawaited(_offline());
       // Saola's workspace is not a shop: no sales or shift to load (SaolaHome loads its own).
       if (_saola) {
         if (mounted) setState(() => _tick++);
@@ -187,6 +204,10 @@ class _HomeScreenState extends State<HomeScreen> {
                       SaolaHome(session: widget.session, refreshTick: _tick, onSwitchShop: () => _open(MyShopsScreen(session: widget.session)))
                     else ...[
                     if (_shift == null) _noShiftBanner(),
+                    // v0.56 sales kept on this phone while the network was away
+                    OfflineBanner(api: _api, userId: widget.session.user!.id, margin: const EdgeInsets.only(bottom: 12)),
+                    // v0.56 offline sales that didn't match stock / price: the owner checks them
+                    if (_can(Perm.viewShopSales)) OfflineIssuesCard(api: _api, refreshTick: _tick),
                     if (_shopView)
                       _ownerHome()
                     else ...[
@@ -413,8 +434,18 @@ class _HomeScreenState extends State<HomeScreen> {
                 ]),
               ),
               const Divider(height: 20),
-              item(Icons.logout_rounded, tr('Toka'), tr('Utaingia tena kwa PIN yako'), () {
+              item(Icons.logout_rounded, tr('Toka'), tr('Utaingia tena kwa PIN yako'), () async {
                 Navigator.of(sheet).pop();
+                // v0.56: sales made offline go out only while their seller is signed in.
+                final waiting = OfflineSales.instance.pendingFor(s.user?.id ?? 0);
+                if (waiting > 0) {
+                  final go = await confirmDialog(context,
+                      title: tr('Mauzo :n hayajatumwa', {'n': waiting}),
+                      message: tr('Yatatumwa ukiingia tena kwenye simu hii. Ukitoka sasa yatasubiri mpaka uingie, hata mtandao ukirudi.'),
+                      confirm: tr('Toka hata hivyo'),
+                      danger: true);
+                  if (go != true) return;
+                }
                 s.logout();
               }, color: dangerRed),
             ]),

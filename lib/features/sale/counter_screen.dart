@@ -20,6 +20,8 @@ import 'scan_screen.dart';
 import 'sell_unit.dart';
 import '../../core/i18n.dart';
 import '../../core/net_image.dart';
+import '../../core/offline_sales.dart';
+import '../../core/offline_banner.dart';
 
 /// Screen 2 of the mockups: search and add to the basket.
 ///
@@ -238,6 +240,11 @@ class _CounterScreenState extends State<CounterScreen> {
       _searching = true;
       _searchError = null;
     });
+    // v0.56: no network: search the phone's own copy of the shop straight away.
+    if (!apiOnline.value && OfflineSales.instance.hasCatalogue) {
+      _searchOffline(query);
+      return;
+    }
     try {
       final data = await _api.get('products', query: {
         'q': query.trim(),
@@ -249,10 +256,33 @@ class _CounterScreenState extends State<CounterScreen> {
       if (query != _searchController.text) return;
       setState(() => _results = data.map((e) => Product.fromJson(e as Map<String, dynamic>)).toList());
     } on ApiException catch (e) {
+      if ((e.code == 'offline' || e.code == 'timeout') && OfflineSales.instance.hasCatalogue) {
+        _searchOffline(query);
+        return;
+      }
       if (mounted) setState(() => _searchError = e.message);
     } finally {
       if (mounted) setState(() => _searching = false);
     }
+  }
+
+  /// The phone's copy: stock is what it last knew, less what it sold offline since.
+  void _searchOffline(String query) {
+    if (!mounted || query != _searchController.text) return;
+    final q = query.trim();
+    final List<Product> found;
+    if (q.isNotEmpty) {
+      found = OfflineSales.instance.search(q);
+    } else if (_shelf == 'none') {
+      found = OfflineSales.instance.shelf(null, unsorted: true);
+    } else {
+      found = OfflineSales.instance.shelf(_shelf == null ? null : int.tryParse(_shelf!)).take(300).toList();
+    }
+    setState(() {
+      _results = found;
+      _searchError = null;
+      _searching = false;
+    });
   }
 
   void _addToCart(Product product) {
@@ -354,7 +384,7 @@ class _CounterScreenState extends State<CounterScreen> {
         heightFactor: .94,
         child: ClipRRect(
           borderRadius: const BorderRadius.vertical(top: Radius.circular(26)),
-          child: CheckoutScreen(api: _api, cart: _cart, canApproveCredit: widget.session.user!.can(Perm.manageCredit), asSheet: true),
+          child: CheckoutScreen(api: _api, cart: _cart, canApproveCredit: widget.session.user!.can(Perm.manageCredit), asSheet: true, seller: widget.session.user),
         ),
       ),
     );
@@ -423,6 +453,11 @@ class _CounterScreenState extends State<CounterScreen> {
       ),
       body: Stack(children: [
         Column(children: [
+          // v0.56: no network, or sales waiting to be sent.
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: OfflineBanner(api: _api, userId: widget.session.user!.id, margin: const EdgeInsets.symmetric(horizontal: 16)),
+          ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
             child: TextField(

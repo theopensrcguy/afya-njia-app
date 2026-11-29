@@ -18,6 +18,8 @@ import '../../core/product_photo.dart';
 import '../../core/smooth.dart';
 import '../../models/product.dart';
 import '../../core/receipt_share.dart';
+import '../../models/staff.dart';
+import '../../core/offline_sales.dart';
 
 /// Checkout: the basket in full, quantities, discount, payment, "Kamilisha".
 ///
@@ -29,7 +31,10 @@ import '../../core/receipt_share.dart';
 /// so a change here shows there instantly and nothing has to be synced.
 /// Pops with `true` when a sale was completed.
 class CheckoutScreen extends StatefulWidget {
-  const CheckoutScreen({super.key, required this.api, required this.cart, this.canApproveCredit = false, this.asSheet = false});
+  const CheckoutScreen({super.key, required this.api, required this.cart, this.canApproveCredit = false, this.asSheet = false, this.seller});
+
+  /// Who is selling (v0.56): a sale kept offline is sent under this person only.
+  final Staff? seller;
 
   /// Opened as a sheet over the counter: a ⌄ closes it to keep choosing.
   final bool asSheet;
@@ -58,6 +63,15 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       if (ok == null || !mounted) return;
     }
     setState(() => _submitting = true);
+    // v0.56: already known to be offline: keep it on the phone now, not after a 15-second wait.
+    if (!apiOnline.value && _canKeepOffline) {
+      try {
+        await _keepOffline();
+      } finally {
+        if (mounted) setState(() => _submitting = false);
+      }
+      return;
+    }
     try {
       final sale = await widget.api.post('sales', _cart.toRequest()) as Map<String, dynamic>;
       if (!mounted) return;
@@ -72,11 +86,18 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       _cart.clear();
       if (mounted) Navigator.of(context).pop(true);
     } on ApiException catch (e) {
-      if (_isUncertain(e)) {
+      if (_isUncertain(e) && _canKeepOffline) {
+        // v0.56: no network. Keep it on the phone with the SAME sale id: if the server
+        // did get it, sending again later returns that sale, so it never counts twice.
+        await _keepOffline();
+      } else if (_isUncertain(e)) {
         // We don't know if it was saved. Freeze the basket; the retry
         // button resends the SAME sale id, so it can never count twice.
         _cart.markUncertain();
-        _showMessage(tr('Mtandao umekatika. Mauzo hayajathibitishwa. Bonyeza "Tuma tena".'));
+        _showMessage(_cart.creditDue > 0
+            // v0.56 credit needs the server (limit, approval): say so, it isn't a fault
+            ? tr('Mtandao umekatika. Deni haliwezi kuuzwa bila mtandao. Bonyeza "Tuma tena" mtandao ukirudi, au lipwe pesa taslimu.')
+            : tr('Mtandao umekatika. Mauzo hayajathibitishwa. Bonyeza "Tuma tena".'));
       } else {
         // A clear "no" from the server: nothing was saved, the basket can be fixed.
         // The message is already the right Swahili sentence,
@@ -87,6 +108,71 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     } finally {
       if (mounted) setState(() => _submitting = false);
     }
+  }
+
+  /// v0.56: can this basket be sold with no network? Not on credit (its limit and
+  /// approval need the server), and only within the offline limits.
+  bool get _canKeepOffline =>
+      widget.seller != null && _cart.creditDue == 0 && OfflineSales.instance.blockedReason == null;
+
+  /// Keep the sale on the phone, show its receipt (SMS and print work offline), start a new basket.
+  Future<void> _keepOffline() async {
+    final seller = widget.seller!;
+    final lines = _cart.lines;
+    final total = _cart.total;
+    final entry = await OfflineSales.instance.keep(
+      body: _cart.toRequest(withPrices: true),
+      lines: [for (final l in lines) {'product_id': l.product.id, 'base': l.quantity * l.unit.baseQuantity}],
+      total: total,
+      userId: seller.id,
+      userName: seller.name,
+    );
+    final receipt = localReceipt(
+      shop: {...?seller.receipt, 'name': seller.receipt?['name'] ?? seller.shopName ?? ''},
+      ref: '${entry['ref']}',
+      items: [for (final l in lines) {'name': l.product.name, 'qty': l.quantity, 'unit': unitLabel(l.unit.name, l.quantity), 'total': l.lineTotal}],
+      discount: _cart.discount,
+      total: total,
+      payments: [for (final p in _cart.payments) if (p.amount > 0) {'label': paymentLabels[p.method] ?? p.method, 'amount': p.amount}],
+      seller: seller.name,
+      customer: _cart.customer?['name'] as String?,
+    );
+    final phone = '${_cart.customer?['phone'] ?? ''}';
+    if (mounted) await _showOfflineReceipt(entry, receipt, phone);
+    _cart.clear();
+    if (mounted) Navigator.of(context).pop(true);
+  }
+
+  Future<void> _showOfflineReceipt(Map<String, dynamic> entry, Map<String, dynamic> receipt, String phone) {
+    return showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (d) => AlertDialog(
+        icon: const Icon(Icons.cloud_off_rounded, color: warnAmber, size: 44),
+        title: const T('Mauzo yamehifadhiwa kwenye simu'),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+            decoration: BoxDecoration(color: warnSoft, borderRadius: BorderRadius.circular(99)),
+            child: Text(tr('Risiti ya muda · :r', {'r': entry['ref']}), style: const TextStyle(color: warnAmber, fontWeight: FontWeight.w700, fontSize: 12.5)),
+          ),
+          const SizedBox(height: 8),
+          Text(formatTsh(asInt(entry['total'])), style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 6),
+          Text(tr('Hakuna mtandao. Yatatumwa yenyewe mtandao ukirudi, na namba rasmi ya risiti itakuja hapo.'),
+              textAlign: TextAlign.center, style: const TextStyle(color: mutedText, fontSize: 13)),
+        ]),
+        actionsOverflowButtonSpacing: 8,
+        actions: [
+          OutlinedButton.icon(
+            onPressed: () => shareReceiptSheet(d, api: widget.api, saleId: 0, receipt: receipt, phone: phone, offline: true),
+            icon: const Icon(Icons.sms_outlined, size: 18),
+            label: const T('SMS au chapisha risiti'),
+          ),
+          FilledButton(onPressed: () => Navigator.of(d).pop(), child: const T('Mteja anayefuata')),
+        ],
+      ),
+    );
   }
 
   /// Errors where the sale MIGHT have been saved: the request may have reached

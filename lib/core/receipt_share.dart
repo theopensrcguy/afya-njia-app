@@ -35,24 +35,28 @@ const _muted = Color(0xFF5B6F69);
 
 /// [receipt] when the caller already has it (a sale just made); otherwise it
 /// comes with the link from GET sales/{id}/receipt-link.
-Future<void> shareReceiptSheet(BuildContext context, {required ApiClient api, required int saleId, Map<String, dynamic>? receipt, String? phone}) {
+///
+/// [offline] (v0.56): a sale kept on the phone, not sent yet. No link exists,
+/// so only the picture, PDF, SMS and print are offered; they need no internet.
+Future<void> shareReceiptSheet(BuildContext context, {required ApiClient api, required int saleId, Map<String, dynamic>? receipt, String? phone, bool offline = false}) {
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
     showDragHandle: true,
     backgroundColor: const Color(0xFFF5F8F7),
     shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(26))),
-    builder: (_) => _ReceiptSheet(api: api, saleId: saleId, receipt: receipt, phone: phone),
+    builder: (_) => _ReceiptSheet(api: api, saleId: saleId, receipt: receipt, phone: phone, offline: offline),
   );
 }
 
 class _ReceiptSheet extends StatefulWidget {
-  const _ReceiptSheet({required this.api, required this.saleId, this.receipt, this.phone});
+  const _ReceiptSheet({required this.api, required this.saleId, this.receipt, this.phone, this.offline = false});
 
   final ApiClient api;
   final int saleId;
   final Map<String, dynamic>? receipt;
   final String? phone;
+  final bool offline;
 
   @override
   State<_ReceiptSheet> createState() => _ReceiptSheetState();
@@ -70,7 +74,7 @@ class _ReceiptSheetState extends State<_ReceiptSheet> {
   @override
   void initState() {
     super.initState();
-    _load();
+    if (!widget.offline) _load();
   }
 
   @override
@@ -189,8 +193,8 @@ class _ReceiptSheetState extends State<_ReceiptSheet> {
                 Text([formatTsh(asInt(r['total'])), if (r['customer'] != null) '${r['customer']}'].join(' · '), style: const TextStyle(fontSize: 12.5, color: _muted)),
               const SizedBox(height: 12),
               SlidingSegments<String>(
-                values: const ['image', 'pdf', 'link'],
-                labels: [tr('Picha'), 'PDF', tr('Kiungo')],
+                values: widget.offline ? const ['image', 'pdf'] : const ['image', 'pdf', 'link'],
+                labels: [tr('Picha'), 'PDF', if (!widget.offline) tr('Kiungo')],
                 selected: _format,
                 onChanged: (f) => setState(() => _format = f),
               ),
@@ -334,4 +338,48 @@ class ReceiptPaper extends StatelessWidget {
       ]),
     );
   }
+}
+
+
+/// v0.56 A receipt for a sale kept on the phone (not sent yet), in the same
+/// shape the server sends (ReceiptData), so it draws, prints and goes by SMS
+/// with no network. Its number is the phone's own (M-0007) until it's sent.
+Map<String, dynamic> localReceipt({
+  required Map<String, dynamic> shop,
+  required String ref,
+  required List<Map<String, dynamic>> items,
+  required int discount,
+  required int total,
+  required List<Map<String, dynamic>> payments,
+  String? seller,
+  String? customer,
+}) {
+  final now = DateTime.now();
+  String two(int n) => n.toString().padLeft(2, '0');
+  final d = <String, dynamic>{
+    'shop': shop,
+    'number': ref,
+    'date': '${two(now.day)}/${two(now.month)}/${now.year} ${two(now.hour)}:${two(now.minute)}',
+    'items': items,
+    'discount': discount,
+    'total': total,
+    'payments': payments,
+    'seller': shop['show_seller'] == false ? null : seller,
+    'customer': customer,
+    'voided': false,
+  };
+  // The same short text the server writes: no link, plain letters (cheap SMS).
+  final lines = <String>[
+    '${shop['name'] ?? ''}',
+    '${tr('Risiti :r', {'r': ref})}, ${d['date']}',
+    for (final i in items.take(6)) '${i['name']} ${i['qty']} ${i['unit']} ${groupDigits(asInt(i['total']))}',
+    if (items.length > 6) tr('na bidhaa nyingine :n', {'n': items.length - 6}),
+    if (discount > 0) '${tr('Punguzo')} -${groupDigits(discount)}',
+    '${tr('Jumla')} TSh ${groupDigits(total)}',
+    payments.map((p) => '${p['label']} ${groupDigits(asInt(p['amount']))}').join(', '),
+    for (final n in ((shop['pay_numbers'] as List?) ?? const []).cast<Map>()) '${tr('Lipa kwa:')} ${n['name']} ${n['number']}',
+    if ('${shop['phone'] ?? ''}'.isNotEmpty) '${tr('Simu')} ${shop['phone']}',
+    '${shop['footer'] ?? ''}'.isNotEmpty ? '${shop['footer']}' : tr('Asante!'),
+  ];
+  return d..['sms'] = lines.where((l) => l.trim().isNotEmpty).join('\n');
 }

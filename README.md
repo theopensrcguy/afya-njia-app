@@ -783,6 +783,27 @@ Built from canvas boards 10–14.
 - **Labels:** `partLabel()` names a sale part by its way ("M-Pesa"), and `paymentText()` uses it. The receipt dialog and WhatsApp text add "Lipa kwa: M-Pesa 512345" from `receipt.pay_numbers`. Mauzo and home count `bank` too.
 - Needs server v0.54. Checked with the Dart analyzer only.
 
+### v0.56: selling without network
+**Why:** a till that stops when the network drops sends the shop back to the notebook. Now the phone keeps selling and sends the sales when the network is back.
+
+- **What the phone keeps** (`core/offline_sales.dart`, `OfflineSales`): the shop's whole product list (prices, units, barcodes, last known stock), refreshed after sign-in and after each send. It also keeps the queue of unsent sales. These are two small files per shop in the app's private folder (`path_provider`).
+- **At the counter:**
+  - Search and scanning fall back to the phone's list when the server can't be reached.
+  - A strip above the search says what's happening (`core/offline_banner.dart`): "Hakuna mtandao · unauza kutoka kwenye simu", or "Mauzo 3 yanasubiri kutumwa". Tapping it shows the list, with **Tuma sasa**.
+- **Kamilisha** with no network keeps the sale on the phone straight away (no 15-second wait). A send that times out is kept too, with the same sale id.
+  - The customer gets a temporary receipt, M-0001, as SMS, picture, PDF or print (no link: it doesn't exist yet). The official R number comes once it's sent.
+- **Rules:**
+  - Each sale is sent under the person who made it, only while they're signed in on this phone.
+  - Sales are sent every 30 seconds while any wait.
+  - Signing out with unsent sales asks first.
+  - **Credit isn't sold offline**: checkout says so and offers "Tuma tena" or cash.
+  - After 3 days or 300 unsent sales, the till asks for the network first, since prices and stock may be too far off.
+  - A sale the server refuses shows why, and can be removed.
+- **Owner** (`features/sales/offline_issues.dart`): a red card on home, "Mauzo ya bila mtandao: mambo 2 ya kuangalia", opens the list: what was sold without stock, at an old price, or with too big a discount. **Nimeshughulikia** closes each one, with a note.
+- `Staff.pharmacyId`, `apiOnline` (in `api_client.dart`), and `Cart.toRequest(withPrices:)` were added.
+- **New package:** `path_provider`. `share_plus` is now `^13.3.1`. Run `flutter pub get`, then `cd ios && pod install`.
+- Version `0.56.0+11`. Needs server v0.56. Checked with the Dart analyzer here (packages that couldn't be downloaded were stand-ins), so run `flutter analyze` on the Mac.
+
 ### v0.55: share receipts as a picture, PDF or SMS; orders by SMS; photos that load gently
 - **Receipts** (`core/receipt_share.dart`, `shareReceiptSheet`): after a sale (**Tuma risiti**) and from any sale in Mauzo (**Tuma au chapisha risiti**).
   - **Picha | PDF | Kiungo**, with the receipt drawn as it will look (`ReceiptPaper`, from the server's `receipt`).

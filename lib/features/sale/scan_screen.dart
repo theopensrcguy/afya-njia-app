@@ -13,6 +13,7 @@ import 'cart.dart';
 import 'sell_unit.dart';
 import '../../core/i18n.dart';
 import '../../core/barcode_tools.dart';
+import '../../core/offline_sales.dart';
 
 /// Scan at the counter, with the phone's own camera.
 ///
@@ -63,7 +64,11 @@ class _ScanScreenState extends State<ScanScreen> {
       await _sellSheet(Product.fromJson(res), printedOn: res['barcode_unit'] as String?, usual: res['usual_unit'] as String?, code: code);
     } on ApiException catch (e) {
       if (!mounted) return;
-      if (e.code == 'unknown_barcode') {
+      // v0.56: no network: the phone's own copy of the shop's barcodes.
+      final local = (e.code == 'offline' || e.code == 'timeout') ? OfflineSales.instance.byBarcode(code) : null;
+      if (local != null) {
+        await _sellSheet(local.$1, printedOn: local.$2, code: code);
+      } else if (e.code == 'unknown_barcode') {
         await _teach(code);
       } else {
         _toast(e.message, error: true);

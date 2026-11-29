@@ -16,6 +16,11 @@ import 'i18n.dart';
 /// request shows the thin bar at the top; a save that takes a while also
 /// shows the Afya Njia loader, so nobody wonders whether the app is stuck.
 final apiActivity = ValueNotifier<int>(0);
+
+/// v0.56 Whether the last request reached the server. False after "no network"
+/// or a timeout, true again on any answer. The till uses it to sell offline
+/// straight away instead of waiting 15 seconds for each sale to fail.
+final apiOnline = ValueNotifier<bool>(true);
 final apiSaving = ValueNotifier<int>(0);
 
 class ApiException implements Exception {
@@ -115,11 +120,15 @@ class ApiClient {
   /// The network part shared by _send and getBytes: no internet, timeout.
   Future<http.Response> _sendRaw(Future<http.Response> Function() request, Duration timeout) async {
     try {
-      return await request().timeout(timeout);
+      final res = await request().timeout(timeout);
+      apiOnline.value = true;
+      return res;
     } on TimeoutException {
+      apiOnline.value = false;
       debugPrint('Afya API: no answer within ${timeout.inSeconds}s from $apiBaseUrl');
       throw ApiException(tr('Seva haijajibu. Jaribu tena.'), code: 'timeout');
     } on http.ClientException catch (e) {
+      apiOnline.value = false;
       // The real reason (DNS, refused, TLS...) goes to the `flutter run` terminal.
       debugPrint('Afya API: could not reach $apiBaseUrl: ${e.message}');
       // No internet, server down, or (in a browser) the server refusing this
@@ -128,6 +137,7 @@ class ApiClient {
     } on ApiException {
       rethrow;
     } catch (e) {
+      apiOnline.value = false;
       debugPrint('Afya API: could not reach $apiBaseUrl: $e');
       throw ApiException(tr('Hakuna mtandao au seva haipatikani. Angalia Wi-Fi au data.'), code: 'offline');
     }
