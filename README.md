@@ -822,7 +822,7 @@ First fixes from the phone after v0.57.
   - **Common directions, one tap each:** maliza dozi yote, meza bila kutafuna, tafuna kabla ya kumeza, tikisa kabla ya kutumia, usinywe pombe, inaweza kuleta usingizi. They stay in Kiswahili on the receipt, because it's for the patient, and the chip shows them in the staff's language.
   - **+ maelezo** adds your own. A comma separates two directions ("paka mara 2, usiku" makes two chips). The phone keeps the last 8 typed (`DoseNotes`, secure storage) and offers them on every medicine. Hold one that isn't selected to take it off the list (with **Rudisha**).
   - Typing "after food" / "baada ya kula" (or before) selects the food chip instead. Typing a common direction in English selects its chip.
-  - **On the wire:** the directions still go as one `note`, joined with ", ", so the server, the web and older phones need no change. Capped at 160 characters so it fits a 58 mm sticker.
+  - **On the wire:** the directions still go as one `note`, joined with ", ", so the server, the web and older phones need no change. Capped at 80 characters so it fits a 58 mm sticker (v0.57.2; it was 160).
 - **Days:**
   - The chips wrap instead of scrolling sideways. Before, 14 and 30 were off the screen's edge.
   - **Siku…** takes any number from 1 to 30.
@@ -832,6 +832,11 @@ First fixes from the phone after v0.57.
   - **Now:** `Printing.layoutPdf` lays out for the paper chosen. A roll printer (≤ 112 mm) gets a page as wide as its roll. A sheet gets the receipt at its real width, centred at the top with 12 mm margins, and shrunk only if it's longer than one page.
 - **Checkout overflow (`checkout_screen.dart`):** with a keyboard up (the "how many?" dialog, a split-payment part), the basket ran 43 px past the bottom. The pay panel's limit was 60% of the whole screen; it's now 62% of the space the sheet actually has (`LayoutBuilder`), and it scrolls.
 - No server change. No new packages. Version `0.57.1+13`. No Flutter SDK could be downloaded here, so this was checked by reading, not by the analyzer: run `flutter analyze` on the Mac.
+
+### v0.57.2: directions capped at 80 characters, the web till matches
+- `Dose.maxNoteLength` is **80**, not 160. 80 is what the web till's box has always allowed, so the server is known to take it. Choosing a direction that would pass it says "Maelezo ni mengi mno kwa lebo" and leaves the rest as it was.
+- The web till (backend v0.57.2, `public/js/uza.js`) now works like this app: "Jinsi ya kutumia", one chip per direction (on / off), the six common ones, this browser's own (with × to forget), typed "after food" selecting the food chip, and **Siku nyingine…** for 1–30 days.
+- Version `0.57.2+14`.
 
 ### v0.56: selling without network
 **Why:** a till that stops when the network drops sends the shop back to the notebook. Now the phone keeps selling and sends the sales when the network is back.

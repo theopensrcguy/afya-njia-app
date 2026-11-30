@@ -40,8 +40,9 @@ class Dose {
   /// only that), joined the way the printed line is: "…, baada ya kula, usinywe pombe".
   static const noteSeparator = ', ';
 
-  /// The longest `note` sent; the receipt, SMS and a 58 mm sticker must hold it.
-  static const maxNoteLength = 160;
+  /// The longest `note` sent (v0.57.2: 80, the limit the web till's box always
+  /// had); the receipt, SMS and a 58 mm sticker must hold it.
+  static const maxNoteLength = 80;
 
   /// The directions one by one (a chip each).
   List<String> get notes => (note ?? '').split(noteSeparator).map((s) => s.trim()).where((s) => s.isNotEmpty).toList();
