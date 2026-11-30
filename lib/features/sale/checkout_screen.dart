@@ -465,7 +465,11 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   }
 
   Widget _buildBasket() {
-    return Column(
+    // v0.57.1 The pay panel's limit comes from the space this sheet really has.
+    // It used to be 60% of the whole screen: with a keyboard up (the "how many?"
+    // dialog, a split part) the sheet shrinks but the panel didn't, and the
+    // column ran 43 px past the bottom (the yellow and black stripes).
+    return LayoutBuilder(builder: (context, box) => Column(
       children: [
         if (_cart.uncertain)
           Container(
@@ -502,9 +506,9 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
             },
           ),
         ),
-        _buildPayPanel(),
+        _buildPayPanel(maxHeight: box.maxHeight * 0.62),
       ],
-    );
+    ));
   }
 
   /// "Bidhaa 3 · vipande 14" and Futa zote (with Rudisha).
@@ -722,7 +726,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     );
   }
 
-  Widget _buildPayPanel() {
+  Widget _buildPayPanel({required double maxHeight}) {
     return Container(
       decoration: const BoxDecoration(
         color: Colors.white,
@@ -732,7 +736,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
         top: false,
         // With the keyboard up (typing the M-Pesa part) the panel may not fit: let it scroll.
         child: ConstrainedBox(
-          constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.6),
+          constraints: BoxConstraints(maxHeight: maxHeight),
           child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
           child: Column(

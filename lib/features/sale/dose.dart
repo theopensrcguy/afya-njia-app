@@ -19,6 +19,54 @@ class Dose {
   static const presets = [('1', 1), ('1', 2), ('1', 3), ('2', 2), ('2', 3), ('½', 2)];
   static const dayChoices = [3, 5, 7, 10, 14, 30];
 
+  /// v0.57.1 Days are a course (an antibiotic, a dewormer). Longer than a month
+  /// is an ongoing medicine: no days, and the refill reminder works out when it
+  /// runs out from the quantity sold. 30 is already accepted by every server.
+  static const maxDays = 30;
+
+  /// v0.57.1 Directions that come up again and again, one tap each. Kept in
+  /// Kiswahili because they are printed for the patient; the chip shows them
+  /// in the staff's language.
+  static const commonNotes = [
+    'maliza dozi yote',
+    'meza bila kutafuna',
+    'tafuna kabla ya kumeza',
+    'tikisa kabla ya kutumia',
+    'usinywe pombe',
+    'inaweza kuleta usingizi',
+  ];
+
+  /// All directions travel as one `note` (the server and older phones know
+  /// only that), joined the way the printed line is: "…, baada ya kula, usinywe pombe".
+  static const noteSeparator = ', ';
+
+  /// The longest `note` sent; the receipt, SMS and a 58 mm sticker must hold it.
+  static const maxNoteLength = 160;
+
+  /// The directions one by one (a chip each).
+  List<String> get notes => (note ?? '').split(noteSeparator).map((s) => s.trim()).where((s) => s.isNotEmpty).toList();
+
+  Dose withNotes(List<String> list) {
+    final joined = list.map((s) => s.trim()).where((s) => s.isNotEmpty).join(noteSeparator);
+    return copy(note: joined.isEmpty ? null : joined);
+  }
+
+  /// "after food", "Baada ya kula " → 'after'. A typed direction that is
+  /// really the food chip selects the chip instead of printing it twice.
+  static String? foodOf(String text) {
+    final t = _plain(text);
+    const before = {'kabla ya kula', 'kabla ya chakula', 'before food', 'before meals', 'before eating'};
+    const after = {'baada ya kula', 'baada ya chakula', 'after food', 'after meals', 'after eating'};
+    if (before.contains(t)) return 'before';
+    if (after.contains(t)) return 'after';
+    return null;
+  }
+
+  static String _plain(String s) => s.trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ').replaceAll(RegExp(r'[.!]+$'), '');
+
+  /// Same direction, whatever the case or spacing.
+  static bool sameNote(String a, String b) => _plain(a) == _plain(b);
+
   bool get hasAmount => amount != null && times != null;
   bool get isEmpty => !hasAmount && (note == null || note!.isEmpty) && days == null && food == null;
 

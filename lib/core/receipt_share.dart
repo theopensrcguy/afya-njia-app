@@ -113,18 +113,45 @@ class _ReceiptSheetState extends State<_ReceiptSheet> {
   }
 
   /// The same picture on a page as wide as the shop's paper roll (80 or 58 mm).
-  Future<Uint8List> _pdf() async {
-    final png = await _png();
+  Future<Uint8List> _pdf() async => _pdfOn(await _png(), _paperSize());
+
+  Size _paperSize() => (_paper.currentContext!.findRenderObject() as RenderBox).size;
+
+  /// v0.57.1 The receipt picture as a PDF, on [paper] when printing.
+  ///
+  /// Before, an 80 mm page was handed to whatever printer was chosen. On A4
+  /// (iOS's paper when no printer is picked yet), the small page landed in the
+  /// bottom-left corner, because a PDF page is measured from its bottom-left.
+  /// Now a roll printer gets a page as wide as its roll, and a sheet printer
+  /// (A4, Letter) gets the receipt at its real width, centred at the top.
+  Future<Uint8List> _pdfOn(Uint8List png, Size size, {PdfPageFormat? paper}) async {
     final img = pw.MemoryImage(png);
     final shop = (_r?['shop'] as Map?) ?? const {};
     final mm = asInt(shop['paper'] ?? 80) == 58 ? 58.0 : 80.0;
-    final w = mm * PdfPageFormat.mm;
-    final size = (_paper.currentContext!.findRenderObject() as RenderBox).size;
+    final ratio = size.height / size.width;
     final doc = pw.Document(title: _fileBase);
-    doc.addPage(pw.Page(
-      pageFormat: PdfPageFormat(w, w * size.height / size.width, marginAll: 0),
-      build: (_) => pw.Image(img, fit: pw.BoxFit.contain),
-    ));
+
+    // A roll is at most ~112 mm wide; anything wider is a sheet.
+    if (paper == null || paper.width <= 112 * PdfPageFormat.mm) {
+      final w = paper?.width ?? mm * PdfPageFormat.mm;
+      doc.addPage(pw.Page(
+        pageFormat: PdfPageFormat(w, w * ratio, marginAll: 0),
+        build: (_) => pw.Image(img, fit: pw.BoxFit.contain),
+      ));
+    } else {
+      final margin = 12 * PdfPageFormat.mm;
+      final page = paper.copyWith(marginTop: margin, marginBottom: margin, marginLeft: margin, marginRight: margin);
+      var w = mm * PdfPageFormat.mm;
+      // A very long receipt shrinks to stay on one sheet.
+      if (w * ratio > page.availableHeight) w = page.availableHeight / ratio;
+      doc.addPage(pw.Page(
+        pageFormat: page,
+        build: (_) => pw.Align(
+          alignment: pw.Alignment.topCenter,
+          child: pw.SizedBox(width: w, height: w * ratio, child: pw.Image(img, fit: pw.BoxFit.fill)),
+        ),
+      ));
+    }
     return doc.save();
   }
 
@@ -155,8 +182,10 @@ class _ReceiptSheetState extends State<_ReceiptSheet> {
         if (!await openSms(to, '${r['sms']}')) _toast(tr('SMS haikufunguka kwenye simu hii.'));
       } else if (how == 'print') {
         if (r == null) return;
-        final bytes = await _pdf();
-        await Printing.layoutPdf(name: _fileBase, onLayout: (_) async => bytes);
+        // The picture once; the page is laid out again for each paper chosen.
+        final png = await _png();
+        final size = _paperSize();
+        await Printing.layoutPdf(name: _fileBase, onLayout: (paper) => _pdfOn(png, size, paper: paper));
       } else if (_format == 'link') {
         final url = _url;
         if (url == null) return;

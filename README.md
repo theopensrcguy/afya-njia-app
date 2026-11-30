@@ -812,6 +812,27 @@ Kamilisha waits for that box and says why underneath. A controlled medicine has 
 
 Version `0.57.0+12`. Needs server v0.57. No new packages (`image_picker` was already there). Checked with the Dart analyzer here (packages that couldn't be downloaded were stand-ins), so run `flutter analyze` on the Mac.
 
+### v0.57.1: directions you can take back, any number of days, printing on A4, no overflow
+First fixes from the phone after v0.57.
+
+- **"Expenses" over the dose chips.** The box was titled `Matumizi`, which is already the key for Expenses, so English showed "Expenses". It's now **Jinsi ya kutumia** (How to take).
+- **Directions (`medicine_row.dart`, `dose.dart`):**
+  - **Before:** one typed note, shown as a selected chip that a tap couldn't turn off. Typing "after food" printed it twice, beside the food chip.
+  - **Now:** each direction is its own chip, and a tap turns it on or off. You can choose several.
+  - **Common directions, one tap each:** maliza dozi yote, meza bila kutafuna, tafuna kabla ya kumeza, tikisa kabla ya kutumia, usinywe pombe, inaweza kuleta usingizi. They stay in Kiswahili on the receipt, because it's for the patient, and the chip shows them in the staff's language.
+  - **+ maelezo** adds your own. A comma separates two directions ("paka mara 2, usiku" makes two chips). The phone keeps the last 8 typed (`DoseNotes`, secure storage) and offers them on every medicine. Hold one that isn't selected to take it off the list (with **Rudisha**).
+  - Typing "after food" / "baada ya kula" (or before) selects the food chip instead. Typing a common direction in English selects its chip.
+  - **On the wire:** the directions still go as one `note`, joined with ", ", so the server, the web and older phones need no change. Capped at 160 characters so it fits a 58 mm sticker.
+- **Days:**
+  - The chips wrap instead of scrolling sideways. Before, 14 and 30 were off the screen's edge.
+  - **Siku…** takes any number from 1 to 30.
+  - Longer than a month is an ongoing medicine: choose no days, and the refill reminder works out when it runs out from the quantity sold. (Days must stay a number, never typed into the directions, because the reminder does arithmetic with it.)
+- **Printing (`receipt_share.dart`):**
+  - **Before:** the 80 mm receipt page was handed to any printer. On A4 (iOS's paper before a printer is chosen), it sat in the bottom-left corner, because a PDF page is measured from its bottom-left.
+  - **Now:** `Printing.layoutPdf` lays out for the paper chosen. A roll printer (≤ 112 mm) gets a page as wide as its roll. A sheet gets the receipt at its real width, centred at the top with 12 mm margins, and shrunk only if it's longer than one page.
+- **Checkout overflow (`checkout_screen.dart`):** with a keyboard up (the "how many?" dialog, a split-payment part), the basket ran 43 px past the bottom. The pay panel's limit was 60% of the whole screen; it's now 62% of the space the sheet actually has (`LayoutBuilder`), and it scrolls.
+- No server change. No new packages. Version `0.57.1+13`. No Flutter SDK could be downloaded here, so this was checked by reading, not by the analyzer: run `flutter analyze` on the Mac.
+
 ### v0.56: selling without network
 **Why:** a till that stops when the network drops sends the shop back to the notebook. Now the phone keeps selling and sends the sales when the network is back.
 

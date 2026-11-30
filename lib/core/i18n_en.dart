@@ -2726,4 +2726,25 @@ const en = <String, String>{
   'Inahitaji cheti: kaunta inauliza cheti, au sababu ya kuuza bila. Inadhibitiwa: haiuzwi bila daktari na namba ya cheti.': 'Needs a prescription: the till asks for it, or for the reason to sell without one. Controlled: it can\'t be sold without the doctor and the prescription number.',
   'Cheti cha daktari: :a': 'Doctor\'s prescription: :a',
   'kisio, thibitisha': 'a guess, confirm it',
+
+  // v0.57.1: how to take it (not "Matumizi", which is Expenses), days, directions
+  'Jinsi ya kutumia': 'How to take',
+  'Siku…': 'Days…',
+  'Siku ngapi?': 'How many days?',
+  'Siku 1 hadi :max. Dawa ya kudumu (ya miezi): usichague siku. Ukumbusho wa kurudia dawa utahesabu kutoka idadi aliyonunua.':
+      '1 to :max days. For an ongoing medicine (taken for months), choose no days: the refill reminder counts from the quantity bought.',
+  'Siku': 'Days',
+  'Ondoa siku': 'No days',
+  'Siku :max ndizo nyingi zaidi. Dawa ya kudumu: usichague siku.': ':max days is the most. For an ongoing medicine, choose no days.',
+  'maliza dozi yote': 'finish the whole course',
+  'meza bila kutafuna': 'swallow whole',
+  'tafuna kabla ya kumeza': 'chew before swallowing',
+  'tikisa kabla ya kutumia': 'shake before use',
+  'usinywe pombe': 'no alcohol',
+  'inaweza kuleta usingizi': 'may cause drowsiness',
+  'Ongeza maelezo': 'Add directions',
+  'Yanachapishwa kwenye risiti, SMS na lebo kama ulivyoandika: andika kwa Kiswahili ili mgonjwa aelewe. Koma (,) inatenganisha maelezo mawili.':
+      'Printed on the receipt, SMS and label exactly as you type them: write in Kiswahili so the patient understands. A comma (,) separates two directions.',
+  '":n" imeondolewa kwenye orodha': '":n" removed from the list',
+  'Maelezo ni mengi mno kwa lebo. Ondoa moja kwanza.': 'Too many directions for the label. Remove one first.',
 };
