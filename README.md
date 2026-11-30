@@ -838,6 +838,25 @@ First fixes from the phone after v0.57.
 - The web till (backend v0.57.2, `public/js/uza.js`) now works like this app: "Jinsi ya kutumia", one chip per direction (on / off), the six common ones, this browser's own (with × to forget), typed "after food" selecting the food chip, and **Siku nyingine…** for 1–30 days.
 - Version `0.57.2+14`.
 
+### v0.57.3: a basket of 50, and the same directions on many medicines
+**Why:** every medicine showed five rows of chips, so five medicines filled the basket and fifty would bury it. A 30–50 line basket is almost always a clinic or another shop, who need no directions; a patient buys one to six.
+
+- **One line per medicine** (`medicine_row.dart`, `Cart.openMed`):
+  - Folded, a medicine shows what will print ("1×2 · siku 5 · baada ya kula · Badilisha"), or **+ Jinsi ya kutumia** when nothing is chosen.
+  - Only one is open at a time: opening another folds the first, and **Sawa** folds it.
+  - A medicine just added with no usual dose opens by itself (it's the one being worked on); one with the shop's usual dose arrives folded.
+- **Maelekezo ✓ / ✕** in the basket header, kept on this phone (`TillDirections`, secure storage `till.directions`):
+  - Off: no direction rows, and no `dose` is sent, so the receipt, SMS, labels and the refill suggestion carry none. For bulk sales.
+  - **The prescription box never hides.** Whether a prescription medicine went with or without a prescription is a record the owner relies on.
+  - At 10 lines or more, an amber strip asks "Mauzo ya jumla? Maelekezo ya dawa hayahitajiki." with **Zima** and ×. It never switches anything by itself.
+- **Nakili kwa nyingine…** in an open medicine (`_CopySheet`, `Cart.copyDose`):
+  - The other medicines as a ticked list. Those without directions start ticked; those with their own start unticked ("ina yake: …", in amber).
+  - **Dozi yote:** the same dose exactly (amount, times, days, food, directions; no unit, so each prints its own: kidonge, ml).
+  - **Maelekezo tu:** the food choice and the directions added to theirs; each medicine keeps its own amount.
+  - A medicine whose directions would pass 80 characters is left as it was, and the message says how many.
+- Web till (backend v0.57.3) works the same, with **Alt+D** to open or fold the green line's directions.
+- No server change. Version `0.57.3+15`. Checked by reading here (no Flutter SDK); run `flutter analyze` on the Mac.
+
 ### v0.56: selling without network
 **Why:** a till that stops when the network drops sends the shop back to the notebook. Now the phone keeps selling and sends the sales when the network is back.
 

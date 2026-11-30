@@ -2747,4 +2747,23 @@ const en = <String, String>{
       'Printed on the receipt, SMS and label exactly as you type them: write in Kiswahili so the patient understands. A comma (,) separates two directions.',
   '":n" imeondolewa kwenye orodha': '":n" removed from the list',
   'Maelezo ni mengi mno kwa lebo. Ondoa moja kwanza.': 'Too many directions for the label. Remove one first.',
+
+  // v0.57.3: one medicine open at a time, the Maelekezo switch, copying directions
+  'Maelekezo': 'Directions',
+  'Zima': 'Turn off',
+  'Mauzo ya jumla? Maelekezo ya dawa hayahitajiki.': 'A bulk sale? Directions aren\'t needed.',
+  'Maelekezo ya dawa yanachapishwa. Gusa kuzima (mauzo ya jumla).': 'Directions are printed. Tap to turn them off (bulk sales).',
+  'Maelekezo ya dawa yamezimwa. Gusa kuwasha.': 'Directions are off. Tap to turn them on.',
+  'Nakili kwa nyingine…': 'Copy to others…',
+  'Nakili maelekezo': 'Copy the directions',
+  'Ya :name: :d': 'From :name: :d',
+  'Dozi yote': 'Whole dose',
+  'Maelekezo tu': 'Directions only',
+  'Kiasi, mara kwa siku, siku, chakula na maelekezo: vilevile kwa dawa ulizochagua.': 'Amount, times a day, days, food and directions: the same for the medicines you choose.',
+  'Chakula na maelekezo tu; kila dawa inabaki na kiasi chake.': 'Food and directions only; each medicine keeps its own amount.',
+  'hakuna bado · :u': 'none yet · :u',
+  'ina yake: :d': 'has its own: :d',
+  'Nakili kwa dawa :n': 'Copy to :n medicines',
+  'Imenakiliwa kwa dawa :n.': 'Copied to :n medicines.',
+  'Imenakiliwa kwa dawa :n. Nyingine :m zina maelezo mengi mno kwa lebo.': 'Copied to :n medicines. :m others would have too many directions for the label.',
 };

@@ -58,6 +58,65 @@ class Cart extends ChangeNotifier {
   /// After changing a dose or prescription: redraw (the cart itself doesn't change shape).
   void medChanged() => notifyListeners();
 
+  /// v0.57.3 The one medicine whose directions are open; every other line is
+  /// one folded line, so the basket grows by a line per medicine, not five.
+  int? openMed;
+
+  void openDirections(int? productId) {
+    openMed = productId;
+    notifyListeners();
+  }
+
+  /// v0.57.3 "Mauzo ya jumla?" was answered (or closed) for this basket.
+  bool dirsHintSeen = false;
+
+  void hideDirsHint() {
+    dirsHintSeen = true;
+    notifyListeners();
+  }
+
+  /// v0.57.3 A new medicine with no usual dose opens its directions (the one
+  /// just added is the one being worked on); the one open before folds.
+  void _openIfNew(Product p, bool isNew) {
+    if (isNew && TillDirections.on.value && isMedicine(p) && p.usualDose == null) openMed = p.id;
+  }
+
+  /// v0.57.3 "Nakili kwa nyingine": the dose of [from] onto the products [to].
+  ///
+  /// [whole]: the same dose exactly (amount, times, days, food, directions).
+  /// Otherwise only the general part: the food choice if [from] has one, and
+  /// its directions added to theirs; each medicine keeps its own amount.
+  /// Returns how many got it (a line whose directions would pass the label's
+  /// limit is left as it was).
+  int copyDose(int from, Set<int> to, {required bool whole}) {
+    final src = _med[from]?.dose;
+    if (src == null) return 0;
+    var n = 0;
+    for (final l in _lines.values) {
+      if (!to.contains(l.product.id) || l.product.id == from) continue;
+      final m = medOf(l.product);
+      if (m == null) continue;
+      final cur = m.dose ?? const Dose();
+      final Dose next;
+      if (whole) {
+        // No unit: each medicine prints its own (kidonge, ml…).
+        next = Dose(amount: src.amount, times: src.times, days: src.days, food: src.food, note: src.note);
+      } else {
+        final notes = cur.notes;
+        for (final s in src.notes) {
+          if (!notes.any((c) => Dose.sameNote(c, s))) notes.add(s);
+        }
+        next = cur.copy(food: src.food ?? cur.food).withNotes(notes);
+      }
+      if ((next.note ?? '').length > Dose.maxNoteLength) continue;
+      m.dose = next;
+      m.auto = false;
+      n++;
+    }
+    notifyListeners();
+    return n;
+  }
+
   /// The first line whose prescription question isn't answered (Kamilisha waits for it).
   CartLine? get rxProblem {
     for (final l in _lines.values) {
@@ -146,6 +205,7 @@ class Cart extends ChangeNotifier {
     final next = (line?.quantity ?? 0) + qty;
     if (next > maxOf(product, unit)) return false;
     _lines[product.id] = CartLine(product, unit, next);
+    _openIfNew(product, line == null);
     notifyListeners();
     return true;
   }
@@ -160,6 +220,7 @@ class Cart extends ChangeNotifier {
     final next = (same ? line.quantity : 0) + qty;
     if (next > maxOf(product, unit)) return false;
     _lines[product.id] = CartLine(product, unit, next);
+    _openIfNew(product, line == null);
     _clampDiscount();
     notifyListeners();
     return true;
@@ -339,6 +400,8 @@ class Cart extends ChangeNotifier {
     insurance = {};
     _lines.clear();
     _med.clear();
+    openMed = null;
+    dirsHintSeen = false;
     discount = 0;
     paymentMethod = 'cash';
     split = null;
@@ -365,7 +428,8 @@ class Cart extends ChangeNotifier {
                 final m = _med[line.product.id];
                 if (m == null) return const <String, dynamic>{};
                 return {
-                  if (m.dose != null && !m.dose!.isEmpty) 'dose': m.dose!.toJson(),
+                  // v0.57.3 Maelekezo off (a bulk sale): no dose goes, so none prints.
+                  if (TillDirections.on.value && m.dose != null && !m.dose!.isEmpty) 'dose': m.dose!.toJson(),
                   if (line.product.needsRx)
                     'rx': {
                       for (final e in m.rx.entries)

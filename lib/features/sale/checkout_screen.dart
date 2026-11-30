@@ -56,8 +56,15 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
 
   Cart get _cart => widget.cart;
 
+  @override
+  void initState() {
+    super.initState();
+    TillDirections.load(); // v0.57.3 Maelekezo on / off, as this phone last had it
+  }
+
   /// v0.57 What's printed under a medicine: "1 kidonge mara 3 kwa siku, siku 5", or null.
   String? _doseText(CartLine l) {
+    if (!TillDirections.on.value) return null; // v0.57.3 Maelekezo off: none printed
     final Dose? d = _cart.medicines[l.product.id]?.dose;
     return d == null || d.isEmpty ? null : d.text(l.product.baseUnit);
   }
@@ -286,7 +293,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     final refill = [for (final l in _cart.lines) if (seen.add(l.product.id)) (productId: l.product.id, name: l.product.name)];
     // v0.57 an ongoing medicine (a dose with no "siku N") suggests when it runs out: 60 at 1×2 = 30 days.
     final lasts = <int, int>{};
-    for (final l in _cart.lines) {
+    for (final l in TillDirections.on.value ? _cart.lines : const <CartLine>[]) {
       final d = _cart.medicines[l.product.id]?.dose;
       final n = d == null || d.days != null ? null : d.lastsDays(l.baseQuantity);
       if (n != null) lasts[l.product.id] = n;
@@ -369,7 +376,8 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: _cart,
+      // v0.57.3 the Maelekezo switch redraws the basket too
+      listenable: Listenable.merge([_cart, TillDirections.on]),
       builder: (context, _) => PopScope(
         // While a sale is uncertain, leaving would throw away a basket that
         // may or may not have been recorded, so the back button is blocked.
@@ -511,25 +519,83 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     ));
   }
 
-  /// "Bidhaa 3 · vipande 14" and Futa zote (with Rudisha).
+  /// "Bidhaa 3 · vipande 14", the Maelekezo switch (v0.57.3) and Futa zote (with Rudisha).
   Widget _linesHeader() {
     final pieces = _cart.lines.fold<int>(0, (n, l) => n + l.quantity);
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 12, 8, 4),
-      child: Row(children: [
-        Expanded(
-          child: Text(tr('Bidhaa :n · vipande :m', {'n': _cart.itemCount, 'm': pieces}),
-              style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5)),
+    final hasMed = _cart.lines.any((l) => isMedicine(l.product));
+    final dirs = TillDirections.on.value;
+    // Ten lines or more is usually a clinic or another shop: directions aren't needed.
+    final hint = hasMed && dirs && !_cart.dirsHintSeen && _cart.lines.length >= 10 && _cart.canEdit;
+    return Column(mainAxisSize: MainAxisSize.min, children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(20, 12, 8, 4),
+        child: Row(children: [
+          Expanded(
+            child: Text(tr('Bidhaa :n · vipande :m', {'n': _cart.itemCount, 'm': pieces}),
+                maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5)),
+          ),
+          if (hasMed) _dirsSwitch(dirs),
+          TextButton.icon(
+            onPressed: _cart.canEdit ? _clearLines : null,
+            style: TextButton.styleFrom(foregroundColor: dangerRed, visualDensity: VisualDensity.compact),
+            icon: const Icon(Icons.delete_sweep_outlined, size: 19),
+            label: const T('Futa zote'),
+          ),
+        ]),
+      ),
+      if (hint)
+        Container(
+          margin: const EdgeInsets.fromLTRB(16, 2, 16, 6),
+          padding: const EdgeInsets.fromLTRB(12, 6, 4, 6),
+          decoration: BoxDecoration(color: warnSoft, borderRadius: BorderRadius.circular(12)),
+          child: Row(children: [
+            Expanded(child: T('Mauzo ya jumla? Maelekezo ya dawa hayahitajiki.', style: const TextStyle(fontSize: 12.5, color: warnAmber, fontWeight: FontWeight.w600))),
+            TextButton(
+              onPressed: () {
+                TillDirections.set(false);
+                _cart.hideDirsHint();
+              },
+              style: TextButton.styleFrom(visualDensity: VisualDensity.compact, foregroundColor: warnAmber),
+              child: const T('Zima'),
+            ),
+            IconButton(
+              tooltip: tr('Funga'),
+              visualDensity: VisualDensity.compact,
+              onPressed: _cart.hideDirsHint,
+              icon: const Icon(Icons.close_rounded, size: 18, color: warnAmber),
+            ),
+          ]),
         ),
-        TextButton.icon(
-          onPressed: _cart.canEdit ? _clearLines : null,
-          style: TextButton.styleFrom(foregroundColor: dangerRed, visualDensity: VisualDensity.compact),
-          icon: const Icon(Icons.delete_sweep_outlined, size: 19),
-          label: const T('Futa zote'),
-        ),
-      ]),
-    );
+    ]);
   }
+
+  /// v0.57.3 "Maelekezo ✓ / ✕": directions on this sale, remembered on this phone.
+  Widget _dirsSwitch(bool on) => Tooltip(
+        message: on ? tr('Maelekezo ya dawa yanachapishwa. Gusa kuzima (mauzo ya jumla).') : tr('Maelekezo ya dawa yamezimwa. Gusa kuwasha.'),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(99),
+          onTap: _cart.canEdit
+              ? () {
+                  HapticFeedback.selectionClick();
+                  TillDirections.set(!on);
+                  _cart.hideDirsHint();
+                }
+              : null,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+            decoration: BoxDecoration(
+              color: on ? primarySoft : Colors.white,
+              borderRadius: BorderRadius.circular(99),
+              border: Border.all(color: on ? primaryStrong : const Color(0xFFDCE5E1)),
+            ),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Icon(on ? Icons.check_rounded : Icons.close_rounded, size: 14, color: on ? primaryStrong : mutedText),
+              const SizedBox(width: 3),
+              T('Maelekezo', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: on ? primaryStrong : mutedText)),
+            ]),
+          ),
+        ),
+      );
 
   void _clearLines() {
     HapticFeedback.mediumImpact();

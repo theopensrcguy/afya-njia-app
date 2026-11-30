@@ -96,14 +96,13 @@ class MedicineRow extends StatefulWidget {
 }
 
 class _MedicineRowState extends State<MedicineRow> {
-  bool _open = false;
-
   Cart get cart => widget.cart;
 
   @override
   void initState() {
     super.initState();
     DoseNotes.load();
+    TillDirections.load();
   }
 
   void _set(LineMed m, Dose? d) {
@@ -120,25 +119,45 @@ class _MedicineRowState extends State<MedicineRow> {
     if (m == null) return const SizedBox.shrink();
     final edit = cart.canEdit;
     final d = m.dose ?? const Dose();
-    final folded = !_open && d.hasAmount;
+    // v0.57.3 One medicine open at a time (Cart.openMed); the rest are one line each.
+    final dirs = TillDirections.on.value;
+    final open = dirs && edit && cart.openMed == p.id;
 
     return Padding(
       padding: const EdgeInsets.only(top: 8),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        AnimatedSize(
-          duration: const Duration(milliseconds: 200),
-          alignment: Alignment.topCenter,
-          child: folded ? _summary(m, d, edit) : _chips(m, d, edit),
-        ),
+        if (dirs)
+          AnimatedSize(
+            duration: const Duration(milliseconds: 200),
+            alignment: Alignment.topCenter,
+            child: open ? _chips(m, d, edit) : _summary(m, d, edit),
+          ),
+        // Never hidden, not even with Maelekezo off.
         if (p.needsRx) _rxBox(m, edit),
       ]),
     );
   }
 
-  /// One line: what will be printed, and Badilisha.
-  Widget _summary(LineMed m, Dose d, bool edit) => InkWell(
+  /// One line: what will be printed, and Badilisha. Nothing chosen yet: "+ Jinsi ya kutumia".
+  Widget _summary(LineMed m, Dose d, bool edit) {
+    final openIt = edit ? () => cart.openDirections(widget.line.product.id) : null;
+    if (d.isEmpty) {
+      return InkWell(
         borderRadius: BorderRadius.circular(12),
-        onTap: edit ? () => setState(() => _open = true) : null,
+        onTap: openIt,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+          child: Row(children: [
+            const Icon(Icons.add_circle_outline_rounded, size: 16, color: brandGreen),
+            const SizedBox(width: 6),
+            T('Jinsi ya kutumia', style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: brandGreen)),
+          ]),
+        ),
+      );
+    }
+    return InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: openIt,
         child: Container(
           padding: const EdgeInsets.fromLTRB(10, 7, 6, 7),
           decoration: BoxDecoration(color: const Color(0xFFF2F7F5), borderRadius: BorderRadius.circular(12)),
@@ -147,9 +166,7 @@ class _MedicineRowState extends State<MedicineRow> {
             const SizedBox(width: 6),
             Expanded(
               child: Text(
-                [d.short, if (d.days != null) tr('siku :n', {'n': d.days}), if (d.food != null) (d.food == 'before' ? tr('kabla ya kula') : tr('baada ya kula')), for (final n in d.notes) _noteLabel(n)]
-                    .whereType<String>()
-                    .join(' · '),
+                doseSummary(d),
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: primaryStrong),
@@ -160,6 +177,7 @@ class _MedicineRowState extends State<MedicineRow> {
           ]),
         ),
       );
+  }
 
   Widget _chip(String label, bool on, VoidCallback? onTap, {VoidCallback? onLongPress}) => GestureDetector(
         onTap: onTap,
@@ -189,11 +207,19 @@ class _MedicineRowState extends State<MedicineRow> {
         Row(children: [
           // v0.57.1 not "Matumizi": that key is "Expenses" in English.
           Expanded(child: T('Jinsi ya kutumia', style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: mutedText))),
-          if (d.hasAmount)
+          // v0.57.3 the same directions onto other medicines in the basket
+          if (!d.isEmpty && _others().isNotEmpty)
             GestureDetector(
-              onTap: () => setState(() => _open = false),
-              child: T('Sawa', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: brandGreen)),
+              onTap: edit ? () => _copy(m) : null,
+              child: Padding(
+                padding: const EdgeInsets.only(right: 14),
+                child: T('Nakili kwa nyingine…', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: brandGreen)),
+              ),
             ),
+          GestureDetector(
+            onTap: () => cart.openDirections(null),
+            child: T('Sawa', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: brandGreen)),
+          ),
         ]),
         const SizedBox(height: 6),
         Wrap(spacing: 6, runSpacing: 6, children: [
@@ -219,6 +245,39 @@ class _MedicineRowState extends State<MedicineRow> {
         _notes(m, d, edit),
       ]),
     );
+  }
+
+  // ------------------------------------------------------------ copy
+
+  /// The other medicines in the basket.
+  List<CartLine> _others() => [
+        for (final l in cart.lines)
+          if (l.product.id != widget.line.product.id && isMedicine(l.product)) l,
+      ];
+
+  Future<void> _copy(LineMed m) async {
+    final src = m.dose;
+    if (src == null || src.isEmpty) return;
+    final others = _others();
+    final r = await showModalBottomSheet<(Set<int>, bool)>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(26))),
+      builder: (_) => _CopySheet(
+        from: widget.line.product.name,
+        dose: src,
+        lines: [
+          for (final l in others) (id: l.product.id, name: l.product.name, unit: l.product.baseUnit, dose: cart.medOf(l.product)?.dose),
+        ],
+      ),
+    );
+    if (r == null || !mounted) return;
+    final n = cart.copyDose(widget.line.product.id, r.$1, whole: r.$2);
+    _say(n == r.$1.length
+        ? tr('Imenakiliwa kwa dawa :n.', {'n': n})
+        : tr('Imenakiliwa kwa dawa :n. Nyingine :m zina maelezo mengi mno kwa lebo.', {'n': n, 'm': r.$1.length - n}));
   }
 
   // ------------------------------------------------------------ days
@@ -599,4 +658,102 @@ class _ReasonSheetState extends State<_ReasonSheet> {
           ]),
         ),
       );
+}
+
+/// "1×3 · siku 5 · baada ya kula · usinywe pombe", in the staff's language.
+String doseSummary(Dose d) => [
+      d.short,
+      if (d.days != null) tr('siku :n', {'n': d.days}),
+      if (d.food != null) (d.food == 'before' ? tr('kabla ya kula') : tr('baada ya kula')),
+      for (final n in d.notes) Dose.commonNotes.contains(n) ? tr(n) : n,
+    ].whereType<String>().join(' · ');
+
+/// v0.57.3 "Nakili kwa nyingine": which medicines, and the whole dose or the
+/// directions only. Medicines that already have their own dose start unticked,
+/// so by default only the empty ones are filled. Returns (ids, whole).
+class _CopySheet extends StatefulWidget {
+  const _CopySheet({required this.from, required this.dose, required this.lines});
+
+  final String from;
+  final Dose dose;
+  final List<({int id, String name, String unit, Dose? dose})> lines;
+
+  @override
+  State<_CopySheet> createState() => _CopySheetState();
+}
+
+class _CopySheetState extends State<_CopySheet> {
+  late final Set<int> _ticked = {
+    for (final l in widget.lines)
+      if (l.dose == null || l.dose!.isEmpty) l.id,
+  };
+  bool _whole = true;
+
+  @override
+  Widget build(BuildContext context) {
+    final general = widget.dose.food != null || widget.dose.notes.isNotEmpty;
+    return SafeArea(
+      top: false,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.8),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            T('Nakili maelekezo', style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
+            const SizedBox(height: 4),
+            Text(tr('Ya :name: :d', {'name': widget.from, 'd': doseSummary(widget.dose)}),
+                maxLines: 3, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.5, color: mutedText)),
+            const SizedBox(height: 12),
+            SegmentedButton<bool>(
+              segments: [
+                ButtonSegment(value: true, label: T('Dozi yote')),
+                ButtonSegment(value: false, label: T('Maelekezo tu'), enabled: general),
+              ],
+              selected: {_whole || !general},
+              showSelectedIcon: false,
+              onSelectionChanged: (v) => setState(() => _whole = v.first),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              _whole || !general
+                  ? tr('Kiasi, mara kwa siku, siku, chakula na maelekezo: vilevile kwa dawa ulizochagua.')
+                  : tr('Chakula na maelekezo tu; kila dawa inabaki na kiasi chake.'),
+              style: const TextStyle(fontSize: 12, color: mutedText),
+            ),
+            const SizedBox(height: 8),
+            Flexible(
+              child: ListView(shrinkWrap: true, children: [
+                for (final l in widget.lines)
+                  CheckboxListTile(
+                    contentPadding: EdgeInsets.zero,
+                    controlAffinity: ListTileControlAffinity.leading,
+                    value: _ticked.contains(l.id),
+                    onChanged: (v) => setState(() {
+                      if (v == true) {
+                        _ticked.add(l.id);
+                      } else {
+                        _ticked.remove(l.id);
+                      }
+                    }),
+                    title: Text(l.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
+                    subtitle: Text(
+                      l.dose == null || l.dose!.isEmpty ? tr('hakuna bado · :u', {'u': l.unit}) : tr('ina yake: :d', {'d': doseSummary(l.dose!)}),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 12, color: l.dose == null || l.dose!.isEmpty ? mutedText : warnAmber),
+                    ),
+                  ),
+              ]),
+            ),
+            const SizedBox(height: 10),
+            FilledButton(
+              onPressed: _ticked.isEmpty ? null : () => Navigator.pop(context, (_ticked, _whole || !general)),
+              style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(50)),
+              child: Text(tr('Nakili kwa dawa :n', {'n': _ticked.length})),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
 }

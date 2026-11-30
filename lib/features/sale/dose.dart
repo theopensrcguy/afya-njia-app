@@ -1,6 +1,40 @@
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+
 import '../../models/product.dart';
+
+/// v0.57.3 "Maelekezo: Ndiyo / Hapana" for the till, kept on this phone.
+///
+/// Off (a bulk sale to a clinic or another shop): no direction rows, and no
+/// dose goes with the sale, so nothing extra on the receipt, SMS or labels.
+/// The prescription box never hides: whether a prescription medicine went
+/// with or without a prescription is a record the owner relies on.
+class TillDirections {
+  static const _store = FlutterSecureStorage();
+  static const _key = 'till.directions';
+  static final ValueNotifier<bool> on = ValueNotifier(true);
+  static bool _loaded = false;
+
+  static Future<void> load() async {
+    if (_loaded) return;
+    _loaded = true;
+    try {
+      final v = await _store.read(key: _key);
+      if (v != null) on.value = v != 'off';
+    } catch (_) {
+      // Storage refused: on, until the app closes.
+    }
+  }
+
+  static Future<void> set(bool value) async {
+    on.value = value;
+    try {
+      await _store.write(key: _key, value: value ? 'on' : 'off');
+    } catch (_) {}
+  }
+}
 
 /// v0.57 How a medicine is taken, chosen at the till and printed for the patient
 /// (receipt, SMS, a sticker on the box). The same shape and words as the
