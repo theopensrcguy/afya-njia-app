@@ -187,8 +187,8 @@ class _SaolaRequestsScreenState extends State<SaolaRequestsScreen> {
                       icon: const Icon(Icons.call_outlined, color: sGood, size: 20),
                     )),
           if ((r['location'] ?? '').toString().isNotEmpty) line(Icons.place_outlined, '${r['location']}'),
-          line(Icons.verified_outlined, tr('Leseni: :n', {'n': '${r['licence_number']}'}),
-              trailing: IconButton(
+          line(Icons.verified_outlined, tr('Leseni: :n', {'n': '${r['licence_number'] ?? '—'}'}),
+              trailing: r['licence_number'] == null ? null : IconButton(
                 visualDensity: VisualDensity.compact,
                 tooltip: tr('Nakili'),
                 onPressed: () {
@@ -197,6 +197,16 @@ class _SaolaRequestsScreenState extends State<SaolaRequestsScreen> {
                 },
                 icon: const Icon(Icons.copy_rounded, size: 18, color: sMuted),
               )),
+          // v0.58 the licence photo or PDF the owner attached (a 1-hour link)
+          if (r['licence_url'] != null)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                onPressed: () => launchUrl(Uri.parse('${r['licence_url']}'), mode: LaunchMode.externalApplication),
+                icon: const Icon(Icons.attach_file_rounded, size: 18),
+                label: Text(tr('Angalia leseni')),
+              ),
+            ),
           if ((r['note'] ?? '').toString().isNotEmpty) line(Icons.notes_rounded, '${r['note']}'),
           const SizedBox(height: 14),
           Row(children: [

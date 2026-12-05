@@ -460,6 +460,15 @@ class _SaolaShopScreenState extends State<SaolaShopScreen> {
                               ]),
                               if ((s['location'] ?? '').toString().isNotEmpty)
                                 Text('${s['location']}', style: const TextStyle(color: Colors.white60, fontSize: 12.5)),
+                              // v0.58 the licence: its number, and the photo or PDF if one was attached
+                              if (s['licence_number'] != null || s['licence_url'] != null)
+                                GestureDetector(
+                                  onTap: s['licence_url'] == null ? null : () => launchUrl(Uri.parse('${s['licence_url']}'), mode: LaunchMode.externalApplication),
+                                  child: Text(
+                                    '${tr('Leseni: :n', {'n': '${s['licence_number'] ?? '—'}'})}${s['licence_url'] != null ? ' 📎' : ''}',
+                                    style: TextStyle(color: Colors.white60, fontSize: 12.5, decoration: s['licence_url'] != null ? TextDecoration.underline : null, decorationColor: Colors.white38),
+                                  ),
+                                ),
                             ]),
                     ),
                   ]),
@@ -742,7 +751,13 @@ class _SaolaShopScreenState extends State<SaolaShopScreen> {
 /// One support ticket as a row (Msaada list, one shop's page).
 Widget ticketRow(BuildContext context, Session session, Map<String, dynamic> t, {VoidCallback? onBack}) {
   final st = '${t['status']}';
-  final urgent = st == 'open' && t['priority'] == 'urgent';
+  // v0.58 the system's level (dharura: the shop can't work), not only the shop's own word.
+  final level = '${t['level'] ?? (t['priority'] == 'urgent' ? 'dharura' : 'kawaida')}';
+  final urgent = st == 'open' && level == 'dharura';
+  final waited = t['waited_minutes'] == null ? null : asInt(t['waited_minutes']);
+  final target = asInt(t['target_minutes']);
+  final late = t['overdue'] == true;
+  String mins(int m) => m >= 1440 ? tr('siku :n', {'n': m ~/ 1440}) : m >= 60 ? tr('saa :n', {'n': m ~/ 60}) : tr('dk :n', {'n': m});
   final (fg, bg) = switch (st) {
     _ when urgent => (sBad, const Color(0xFFFBE9E5)),
     'open' => (sWarn, const Color(0xFFFFF4DC)),
@@ -769,12 +784,18 @@ Widget ticketRow(BuildContext context, Session session, Map<String, dynamic> t, 
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [
-              if (priorityPill(t) case final p?) ...[p, const SizedBox(width: 6)],
+              if (st == 'open' && level != 'kawaida') ...[
+                pill(level == 'dharura' ? tr('Dharura') : tr('Juu'), level == 'dharura' ? sBad : sWarn, level == 'dharura' ? const Color(0xFFFBE9E5) : const Color(0xFFFFF4DC)),
+                const SizedBox(width: 6),
+              ],
               Expanded(child: Text('${t['subject']}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, color: sInk))),
             ]),
             const SizedBox(height: 2),
-            Text([if (t['category_label'] != null && t['category'] != 'other') '${t['category_label']}', if (t['pharmacy'] != null) '${t['pharmacy']}', if (t['opened_by'] != null) '${t['opened_by']}', if (at != null) timeAgo(at)].join(' · '),
+            Text([if (t['category_label'] != null && t['category'] != 'other') '${t['category_label']}', if (t['pharmacy'] != null) '${t['pharmacy']}', if (t['opened_by'] != null) '${t['opened_by']}', if (waited == null && at != null) timeAgo(at)].join(' · '),
                 maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, color: sMuted)),
+            if (st == 'open' && waited != null)
+              Text(tr('imesubiri :w · lengo :t', {'w': mins(waited), 't': mins(target)}),
+                  style: TextStyle(fontSize: 11.5, color: late ? sBad : sMuted, fontWeight: late ? FontWeight.w800 : FontWeight.w500)),
           ]),
         ),
         const SizedBox(width: 8),

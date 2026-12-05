@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 import '../config.dart';
+import 'app_release.dart';
 import 'i18n.dart';
 
 /// Every failure the screens need to show, in one shape.
@@ -87,6 +88,8 @@ class ApiClient {
         // Kiswahili / English for the server's messages. After sign-in the
         // server uses the person's own saved choice instead.
         'X-Lang': lang.code,
+        // v0.58: which version this is (Saola sees it; a too-old app is asked to update).
+        'X-App-Version': appVersion,
         if (token != null) 'Authorization': 'Bearer $token',
       };
 
@@ -99,7 +102,7 @@ class ApiClient {
     return _send(() async {
       final req = http.MultipartRequest('POST', uri)
         // No JSON Content-Type here: MultipartRequest sets its own.
-        ..headers.addAll({'Accept': 'application/json', if (token != null) 'Authorization': 'Bearer $token'})
+        ..headers.addAll({'Accept': 'application/json', 'X-App-Version': appVersion, if (token != null) 'Authorization': 'Bearer $token'})
         ..fields.addAll(fields)
         ..files.add(http.MultipartFile.fromBytes(field, bytes, filename: filename));
       return http.Response.fromStream(await _http.send(req));
@@ -161,6 +164,10 @@ class ApiClient {
     if (res.statusCode == 401) {
       onUnauthorized?.call();
       throw ApiException(tr('Muda wa kuingia umeisha. Ingia tena.'), code: 'session_expired', status: 401);
+    }
+    if (res.statusCode == 426) {
+      // v0.58 This version is too old: the update screen covers the app.
+      appUpdate.value = {'required': true, 'url': data is Map ? data['update_url'] : null};
     }
     if (res.statusCode == 429) {
       throw ApiException(tr('Majaribio mengi. Subiri dakika moja.'), code: 'too_many_attempts', status: 429);

@@ -7,6 +7,7 @@ import '../../../core/i18n.dart';
 import '../../../core/session.dart';
 import '../../../core/smooth.dart';
 import '../../saola/saola_desk.dart';
+import '../../saola/saola_health.dart';
 import '../../saola/saola_parts.dart';
 import '../../saola/saola_shops.dart';
 
@@ -83,7 +84,9 @@ class _SaolaHomeState extends State<SaolaHome> {
     final req7 = asInt(v['requests_7d']), err7 = asInt(v['errors_7d']);
     final rate = req7 == 0 ? 0.0 : err7 * 100 / req7;
     final failed = v['failed_jobs'] == null ? 0 : asInt(v['failed_jobs']);
-    final healthy = rate < 1 && failed == 0;
+    // v0.58 the server's own verdict (errors by kind, late jobs, SMS, backup…), when it sends one.
+    final health = ((d['health'] as Map?) ?? const {}).cast<String, dynamic>();
+    final healthy = health['status'] == null ? rate < 1 && failed == 0 : health['status'] == 'ok';
     final oldest = v['oldest_ticket_hours'] == null ? null : asInt(v['oldest_ticket_hours']);
     final owing = asInt(bill['grace']) + asInt(bill['expired']);
 
@@ -147,8 +150,10 @@ class _SaolaHomeState extends State<SaolaHome> {
         ]),
       ),
       const SizedBox(height: 14),
-      // Afya ya mfumo: is the system itself fine?
-      sCard(
+      // Afya ya mfumo: is the system itself fine? (v0.58: tap for what exactly.)
+      Pressable(
+        onTap: () => _go(SaolaHealthScreen(session: s)),
+        child: sCard(
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Row(children: [
             AnimatedContainer(
@@ -162,10 +167,13 @@ class _SaolaHomeState extends State<SaolaHome> {
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(tr('Afya ya mfumo'), style: const TextStyle(fontWeight: FontWeight.w800, color: sInk)),
-                Text(healthy ? tr('Kila kitu kiko sawa') : tr('Kuna hitilafu za kuangalia'),
-                    style: TextStyle(fontSize: 12, color: healthy ? sGood : sWarn, fontWeight: FontWeight.w600)),
+                Text(healthy ? tr('Kila kitu kiko sawa') : (health['first'] as String? ?? tr('Kuna hitilafu za kuangalia')),
+                    maxLines: 2, overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 12, color: healthy ? sGood : (health['status'] == 'bad' ? sBad : sWarn), fontWeight: FontWeight.w600)),
               ]),
             ),
+            if (asInt(health['problems']) > 1) pill(tr('mambo :n', {'n': asInt(health['problems'])}), sWarn, const Color(0xFFFFF4DC)),
+            const Icon(Icons.chevron_right_rounded, color: sMuted),
           ]),
           const SizedBox(height: 14),
           Row(children: [
@@ -175,6 +183,7 @@ class _SaolaHomeState extends State<SaolaHome> {
             if (v['failed_jobs'] != null) _vital(tr('Kazi zilizoshindwa'), '$failed', bad: failed > 0),
           ]),
         ]),
+      ),
       ),
       const SizedBox(height: 14),
       sCard(

@@ -6,6 +6,7 @@ import '../../core/i18n.dart';
 import '../../core/loader.dart';
 import '../../core/session.dart';
 import '../billing/pay_dialog.dart';
+import 'licence_picker.dart';
 
 /// "Maduka yangu": every shop this person is in, with one number and one PIN
 /// (owner in one, worker in another…). Tap one to open it on this phone
@@ -263,6 +264,7 @@ class _NewShopDialogState extends State<_NewShopDialog> {
   final _note = TextEditingController();
   bool _busy = false;
   String? _error;
+  String? _licenceToken; // v0.58 the attached licence, kept by the server for 2 hours
 
   @override
   void dispose() {
@@ -281,7 +283,8 @@ class _NewShopDialogState extends State<_NewShopDialog> {
       await widget.api.post('shop-requests', {
         'name': _name.text.trim(),
         'location': _location.text.trim().isEmpty ? null : _location.text.trim(),
-        'licence_number': _licence.text.trim(),
+        'licence_number': _licence.text.trim().isEmpty ? null : _licence.text.trim(),
+        'licence_token': _licenceToken,
         'note': _note.text.trim().isEmpty ? null : _note.text.trim(),
       });
       if (mounted) Navigator.of(context).pop(true);
@@ -302,7 +305,8 @@ class _NewShopDialogState extends State<_NewShopDialog> {
               style: TextStyle(fontSize: 13, color: mutedText)),
           TextField(controller: _name, textCapitalization: TextCapitalization.words, decoration: InputDecoration(labelText: tr('Jina la duka'))),
           TextField(controller: _location, decoration: InputDecoration(labelText: tr('Mahali (mfano Sinza, Dar es Salaam)'))),
-          TextField(controller: _licence, decoration: InputDecoration(labelText: tr('Namba ya leseni ya duka (Baraza la Famasia / TMDA)'))),
+          const SizedBox(height: 6),
+          LicencePicker(api: widget.api, number: _licence, onToken: (t) => _licenceToken = t),
           TextField(controller: _note, maxLines: 2, decoration: InputDecoration(labelText: tr('Ujumbe kwa Saola (si lazima)'))),
           if (_error != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(_error!, style: const TextStyle(color: dangerRed))),
         ]),

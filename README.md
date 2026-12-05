@@ -865,6 +865,16 @@ First fixes from the phone after v0.57.
 - Debt reminder SMS are switched on from the web's Madeni page, and the app needs no change for them.
 - Applied with `patch.py`, which changes only the few lines involved, so v0.57.1–v0.57.3 stay as they are. Checked with the Dart analyzer here.
 
+### v0.58: update floor, Afya ya mfumo, levels on tickets, the licence by photo
+- **`core/app_release.dart`:**
+  - `appVersion` (keep it the same as pubspec) is sent as `X-App-Version` on every request.
+  - A 426 answer, or `me.app.required`, sets `appUpdate`. `UpdateGate` (in `MaterialApp.builder`) then shows **Sasisha Afya Njia** with the store link over everything.
+- **Saola home:** the Afya ya mfumo card shows the server's own verdict, and tapping it opens **`SaolaHealthScreen`**: problems, errors by kind with **Nimeirekebisha**, jobs and backup, SMS, payments, app versions, server.
+- **Saola tickets:** each row shows the system's level (Dharura or Juu) and "imesubiri dk 50 · lengo dk 30", in red when it's late.
+- **Omba duka jipya:** `LicencePicker` (`features/transfers/licence_picker.dart`): **Piga picha ya leseni** or **Picha au PDF**. The number read from it fills the field, which stays editable, and other numbers found are offered as chips. The form sends `licence_token`.
+- **Saola:** a shop request and a shop's page show the licence number, with **Angalia leseni** when a file was attached.
+- Version `0.58.0+18`. Needs server v0.58.
+
 ### v0.57.7: "tone 1"
 - One drop shows as "tone 1" ("1 drop" in English) on the chips, the folded line and the printed dose. Version `0.57.7+17`.
 

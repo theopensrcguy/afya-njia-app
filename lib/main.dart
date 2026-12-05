@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'core/app_release.dart';
 import 'core/appearance.dart';
 import 'core/loader.dart';
 import 'core/api_client.dart';
@@ -68,7 +69,8 @@ class AfyaNjiaApp extends StatelessWidget {
         data: MediaQuery.of(context).copyWith(textScaler: appearance.scaler(MediaQuery.of(context).textScaler)),
         child: KeyboardDismisser(
           // The loading bar and the Afya Njia loader, over every screen.
-          child: ActivityLayer(child: child ?? const SizedBox()),
+          // v0.58 a version too old to work: "Sasisha Afya Njia" over everything.
+          child: ActivityLayer(child: UpdateGate(child: child ?? const SizedBox())),
         ),
       ),
       // Coming back to a screen never reopens its keyboard.

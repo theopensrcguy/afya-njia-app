@@ -7,6 +7,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import '../models/staff.dart';
 import 'format.dart' show setShopPaymentModes;
 import 'api_client.dart';
+import 'app_release.dart';
 import 'i18n.dart';
 import 'ids.dart';
 import '../features/insurance/insurance_form.dart' show setShopInsurers;
@@ -153,7 +154,11 @@ class Session extends ChangeNotifier {
   Future<void> refreshMe() async {
     if (!isLoggedIn) return;
     try {
-      final fresh = Staff.fromJson(await api.get('me') as Map<String, dynamic>);
+      final raw = await api.get('me') as Map<String, dynamic>;
+      final fresh = Staff.fromJson(raw);
+      // v0.58 Must this version update? (Set APP_MIN_VERSION on the server.)
+      final app = raw['app'];
+      if (app is Map && app['required'] == true) appUpdate.value = Map<String, dynamic>.from(app);
       final changed = fresh.permissions.join(',') != user?.permissions.join(',') || fresh.mustChangePin != user?.mustChangePin
           || fresh.readOnly != user?.readOnly || fresh.otherShops != user?.otherShops || fresh.canPayOnline != user?.canPayOnline
           || fresh.subscription?['status'] != user?.subscription?['status'] || fresh.isSaolaWorkspace != user?.isSaolaWorkspace;
