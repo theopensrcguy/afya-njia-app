@@ -50,6 +50,28 @@ class Dose {
   final String? unit;
 
   static const presets = [('1', 1), ('1', 2), ('1', 3), ('2', 2), ('2', 3), ('½', 2)];
+
+  /// v0.57.6 The chips and the unit for each kind of medicine (the server's
+  /// MedicineKind::doseKind), so a syrup never prints "1 bottle mara 3".
+  static const kinds = <String, ({List<(String, int)> chips, String? unit, bool food})>{
+    'unit': (chips: presets, unit: null, food: true),
+    'syrup': (chips: [('2.5', 2), ('2.5', 3), ('5', 2), ('5', 3), ('10', 2), ('10', 3)], unit: 'ml', food: true),
+    'drops': (chips: [('1', 2), ('1', 3), ('2', 2), ('2', 3), ('3', 3)], unit: 'tone', food: false),
+    'cream': (chips: [('', 1), ('', 2), ('', 3)], unit: 'paka', food: false),
+    'injection': (chips: <(String, int)>[], unit: null, food: false),
+  };
+
+  /// "5ml×3", "matone 2×3", "paka ×2", "1×3".
+  static String amountLabel(String a, int t, String? unit, String Function(String, [Map<String, Object?>]) tr) {
+    final what = switch (unit) {
+      'paka' => tr('paka'),
+      'ml' => '${a}ml',
+      'tone' || 'matone' => tr('matone :n', {'n': a}),
+      _ => a,
+    };
+    if (t == 0) return '$what · ${tr('inapohitajika')}';
+    return unit == 'paka' ? '$what ×$t' : '$what×$t';
+  }
   static const dayChoices = [3, 5, 7, 10, 14, 30];
 
   /// v0.57.1 Days are a course (an antibiotic, a dewormer). Longer than a month
@@ -101,7 +123,7 @@ class Dose {
   /// Same direction, whatever the case or spacing.
   static bool sameNote(String a, String b) => _plain(a) == _plain(b);
 
-  bool get hasAmount => amount != null && times != null;
+  bool get hasAmount => times != null && (amount != null || unit == 'paka');
   bool get isEmpty => !hasAmount && (note == null || note!.isEmpty) && days == null && food == null;
 
   factory Dose.fromJson(Map<String, dynamic> j) => Dose(
@@ -122,19 +144,27 @@ class Dose {
         if (unit != null) 'unit': unit,
       };
 
-  Dose copy({Object? amount = _keep, Object? times = _keep, Object? days = _keep, Object? food = _keep, Object? note = _keep}) => Dose(
+  Dose copy({Object? amount = _keep, Object? times = _keep, Object? days = _keep, Object? food = _keep, Object? note = _keep, Object? unit = _keep}) => Dose(
         amount: amount == _keep ? this.amount : amount as String?,
         times: times == _keep ? this.times : times as int?,
         days: days == _keep ? this.days : days as int?,
         food: food == _keep ? this.food : food as String?,
         note: note == _keep ? this.note : note as String?,
-        unit: unit,
+        unit: unit == _keep ? this.unit : unit as String?,
       );
 
   /// "1 kidonge mara 3 kwa siku, siku 5, baada ya kula"
   String text(String baseUnit) {
     final out = <String>[];
-    if (hasAmount) out.add('$amount ${unit ?? baseUnit} ${times == 0 ? 'inapohitajika' : 'mara $times kwa siku'}');
+    if (hasAmount) {
+      final how = times == 0 ? 'inapohitajika' : 'mara $times kwa siku';
+      final what = switch (unit) {
+        'paka' => 'paka',
+        'tone' || 'matone' => 'matone $amount',
+        _ => '$amount ${unit ?? baseUnit}',
+      };
+      out.add('$what $how');
+    }
     if (days != null) out.add('siku $days');
     if (food != null) out.add(food == 'before' ? 'kabla ya kula' : 'baada ya kula');
     if (note != null && note!.isNotEmpty) out.add(note!);
@@ -142,12 +172,13 @@ class Dose {
   }
 
   /// "1×3" for a chip.
-  String? get short => hasAmount ? (times == 0 ? '$amount · inapohitajika' : '$amount×$times') : null;
+  String? get short => hasAmount ? amountLabel(amount ?? '', times!, unit, (s, [a = const {}]) => s.replaceAll(':n', amount ?? '')) : null;
 
   /// How many days the units sold last at this dose (for the refill reminder), or null.
   int? lastsDays(int baseUnitsSold) {
     final a = double.tryParse((amount ?? '').replaceAll('½', '.5').replaceAll('¼', '.25'));
-    if (a == null || a <= 0 || times == null || times! <= 0) return null;
+    // ml, drops or a cream can't be counted against the bottles or tubes sold.
+    if (unit != null || a == null || a <= 0 || times == null || times! <= 0) return null;
     final d = (baseUnitsSold / (a * times!)).floor();
     return d > 0 ? d : null;
   }

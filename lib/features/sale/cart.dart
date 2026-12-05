@@ -99,8 +99,18 @@ class Cart extends ChangeNotifier {
       final cur = m.dose ?? const Dose();
       final Dose next;
       if (whole) {
-        // No unit: each medicine prints its own (kidonge, ml…).
-        next = Dose(amount: src.amount, times: src.times, days: src.days, food: src.food, note: src.note);
+        // v0.57.6 the amount goes only to a medicine counted the same way (5 ml of a
+        // syrup is not 5 tablets); otherwise it keeps its own amount and takes the rest.
+        final fromKind = _lines[from]?.product.doseKind ?? 'unit';
+        final same = (l.product.doseKind ?? 'unit') == fromKind;
+        next = Dose(
+          amount: same ? src.amount : cur.amount,
+          times: same ? src.times : cur.times,
+          unit: same ? src.unit : cur.unit,
+          days: src.days,
+          food: src.food,
+          note: src.note,
+        );
       } else {
         final notes = cur.notes;
         for (final s in src.notes) {

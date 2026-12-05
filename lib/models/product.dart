@@ -42,6 +42,7 @@ class Product {
     this.usualDose,
     this.takesDose,
     this.doseMode,
+    this.doseKind,
   });
 
   /// v0.57 none | prescription | controlled: does it need a doctor's prescription?
@@ -58,6 +59,10 @@ class Product {
 
   /// yes | no | null: the product's own switch, when the rules got it wrong.
   final String? doseMode;
+
+  /// v0.57.6 How a dose is counted: unit | syrup (ml) | drops | cream (paka) | injection | none.
+  /// Null from an older server: counted in its own unit, as before.
+  final String? doseKind;
 
   /// The product's photo (v0.46.1), when it has one.
   final String? photoUrl;
@@ -101,6 +106,7 @@ class Product {
         usualDose: (json['usual_dose'] as Map?)?.cast<String, dynamic>(),
         takesDose: json['takes_dose'] as bool?,
         doseMode: json['dose_mode'] as String?,
+        doseKind: json['dose_kind'] as String?,
       );
 
   /// An older server sends no units: sell by the base unit at the base price.

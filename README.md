@@ -857,6 +857,26 @@ First fixes from the phone after v0.57.
 - Web till (backend v0.57.3) works the same, with **Alt+D** to open or fold the green line's directions.
 - No server change. Version `0.57.3+15`. Checked by reading here (no Flutter SDK); run `flutter analyze` on the Mac.
 
+### v0.57.4: "Jinsi ya kutumia" for every medicine, whatever its units
+- **The bug:** the till offered directions only when it guessed a product was a medicine. It guessed from `form`, and a product the shop typed itself got its form from its smallest unit, out of only four names. A syrup counted in "bottle", or a medicine counted in boksi or kipande, got no directions.
+- **Now the server decides.** Every product carries `takes_dose` (category first, then form, then a wide list of unit names, then the product's own switch). `isMedicine()` in `dose.dart` uses it, and falls back to its own guess on an older server.
+- **Product page:** "Jinsi ya kutumia kaunta: inaonyesha / haionyeshi" opens **Kawaida / Onyesha daima / Usionyeshe** (`PATCH products/{id}` with `dose_mode`, for `edit_prices`).
+- `Product.takesDose` and `Product.doseMode` were added.
+- Debt reminder SMS are switched on from the web's Madeni page, and the app needs no change for them.
+- Applied with `patch.py`, which changes only the few lines involved, so v0.57.1–v0.57.3 stay as they are. Checked with the Dart analyzer here.
+
+### v0.57.6: a dose in the patient's words (ml, matone, paka)
+- `Product.doseKind` comes from the server's `dose_kind`. `Dose.kinds` gives each kind its chips and unit:
+  - syrup: 2.5 · 5 · 10 ml;
+  - drops: matone 1 · 2 · 3;
+  - cream: mara 1 · 2 · 3, with no amount and no food chips;
+  - injection: no amount chips;
+  - everything else: the old 1×1 … chips.
+- **What prints:** `Dose.text()` writes "5 ml mara 3 kwa siku", "matone 2 mara 3 kwa siku" or "paka mara 2 kwa siku", and `Dose.amountLabel()` labels the chips and the folded line.
+- **Refill days:** they aren't worked out from a dose in ml, drops or a cream, because it can't be counted against the bottles or tubes sold.
+- **Copying a dose:** `Cart.copyDose` copies the amount only between medicines counted the same way.
+- Version `0.57.6+16`. Needs server v0.57.6. Checked with the Dart analyzer here (packages that couldn't be downloaded were stand-ins), so run `flutter analyze` on the Mac.
+
 ### v0.56: selling without network
 **Why:** a till that stops when the network drops sends the shop back to the notebook. Now the phone keeps selling and sends the sales when the network is back.
 

@@ -195,9 +195,11 @@ class _MedicineRowState extends State<MedicineRow> {
       );
 
   Widget _chips(LineMed m, Dose d, bool edit) {
+    // v0.57.6 chips and unit by how this medicine is counted (ml, matone, paka, its own unit)
+    final kind = Dose.kinds[widget.line.product.doseKind] ?? Dose.kinds['unit']!;
     void tapDose(String a, int t) {
-      final same = d.amount == a && d.times == t;
-      _set(m, same ? d.copy(amount: null, times: null) : d.copy(amount: a, times: t));
+      final same = (d.amount ?? '') == a && d.times == t;
+      _set(m, same ? d.copy(amount: null, times: null) : d.copy(amount: a.isEmpty ? null : a, times: t, unit: kind.unit));
     }
 
     return Container(
@@ -223,8 +225,9 @@ class _MedicineRowState extends State<MedicineRow> {
         ]),
         const SizedBox(height: 6),
         Wrap(spacing: 6, runSpacing: 6, children: [
-          for (final (a, t) in Dose.presets) _chip('$a×$t', d.amount == a && d.times == t, edit ? () => tapDose(a, t) : null),
-          _chip(tr('inapohitajika'), d.times == 0, edit ? () => tapDose('1', 0) : null),
+          for (final (a, t) in kind.chips) _chip(Dose.amountLabel(a, t, kind.unit, tr), (d.amount ?? '') == a && d.times == t, edit ? () => tapDose(a, t) : null),
+          if (kind.unit != 'paka' && kind.chips.isNotEmpty)
+            _chip(tr('inapohitajika'), d.times == 0, edit ? () => tapDose(kind.unit == 'ml' ? '5' : '1', 0) : null),
         ]),
         const SizedBox(height: 6),
         // v0.57.1 a Wrap, not a sideways scroll: 14 and 30 were off the edge
@@ -237,7 +240,7 @@ class _MedicineRowState extends State<MedicineRow> {
           }(),
         ]),
         const SizedBox(height: 6),
-        Wrap(spacing: 6, runSpacing: 6, children: [
+        if (kind.food) Wrap(spacing: 6, runSpacing: 6, children: [
           _chip(tr('kabla ya kula'), d.food == 'before', edit ? () => _set(m, d.copy(food: d.food == 'before' ? null : 'before')) : null),
           _chip(tr('baada ya kula'), d.food == 'after', edit ? () => _set(m, d.copy(food: d.food == 'after' ? null : 'after')) : null),
         ]),
@@ -662,7 +665,7 @@ class _ReasonSheetState extends State<_ReasonSheet> {
 
 /// "1×3 · siku 5 · baada ya kula · usinywe pombe", in the staff's language.
 String doseSummary(Dose d) => [
-      d.short,
+      if (d.hasAmount) Dose.amountLabel(d.amount ?? '', d.times!, d.unit, tr),
       if (d.days != null) tr('siku :n', {'n': d.days}),
       if (d.food != null) (d.food == 'before' ? tr('kabla ya kula') : tr('baada ya kula')),
       for (final n in d.notes) Dose.commonNotes.contains(n) ? tr(n) : n,

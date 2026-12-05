@@ -2777,4 +2777,7 @@ const en = <String, String>{
   'Usionyeshe': 'Don\'t show',
   'Jinsi ya kutumia kaunta: :a': 'How to take, at the till: :a',
   'umechagua': 'set by you',
+  // v0.57.6 dose units
+  'paka': 'apply',
+  'matone :n': ':n drops',
 };
