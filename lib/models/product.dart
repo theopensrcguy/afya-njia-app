@@ -40,6 +40,8 @@ class Product {
     this.form,
     this.rxClass = 'none',
     this.usualDose,
+    this.takesDose,
+    this.doseMode,
   });
 
   /// v0.57 none | prescription | controlled: does it need a doctor's prescription?
@@ -49,6 +51,13 @@ class Product {
   final Map<String, dynamic>? usualDose;
 
   bool get needsRx => rxClass == 'prescription' || rxClass == 'controlled';
+
+  /// v0.57.4 Offer "Jinsi ya kutumia" at the till? The server decides (Aina, form, units,
+  /// the product's own switch). Null from an older server: the app's own guess applies.
+  final bool? takesDose;
+
+  /// yes | no | null: the product's own switch, when the rules got it wrong.
+  final String? doseMode;
 
   /// The product's photo (v0.46.1), when it has one.
   final String? photoUrl;
@@ -90,6 +99,8 @@ class Product {
         form: json['form'] as String?,
         rxClass: (json['rx_class'] as String?) ?? 'none',
         usualDose: (json['usual_dose'] as Map?)?.cast<String, dynamic>(),
+        takesDose: json['takes_dose'] as bool?,
+        doseMode: json['dose_mode'] as String?,
       );
 
   /// An older server sends no units: sell by the base unit at the base price.

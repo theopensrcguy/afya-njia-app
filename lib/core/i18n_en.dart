@@ -2766,4 +2766,15 @@ const en = <String, String>{
   'Nakili kwa dawa :n': 'Copy to :n medicines',
   'Imenakiliwa kwa dawa :n.': 'Copied to :n medicines.',
   'Imenakiliwa kwa dawa :n. Nyingine :m zina maelezo mengi mno kwa lebo.': 'Copied to :n medicines. :m others would have too many directions for the label.',
+  // v0.57.4 directions switch
+  'Maelekezo ya matumizi kaunta': 'Directions at the till',
+  'Kawaida: dawa (kwa Aina, aina ya dawa au vipimo kama kidonge, chupa, ml, tone) zinaonyesha "Jinsi ya kutumia". Badilisha hapa kwa bidhaa ambayo kanuni zimeikosea.': 'Automatic: medicines (by category, dosage form, or units like kidonge, chupa, ml, tone) show "How to take". Change it here for a product the rules got wrong.',
+  'Kawaida (:a)': 'Automatic (:a)',
+  'inaonyesha': 'shown',
+  'haionyeshi': 'not shown',
+  'kanuni za duka': 'the shop\'s rules',
+  'Onyesha daima': 'Always show',
+  'Usionyeshe': 'Don\'t show',
+  'Jinsi ya kutumia kaunta: :a': 'How to take, at the till: :a',
+  'umechagua': 'set by you',
 };

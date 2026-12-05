@@ -175,6 +175,47 @@ class _ProductStockScreenState extends State<ProductStockScreen> {
     }
   }
 
+  /// v0.57.4 Directions at the till: the shop's rules, or always / never for this product.
+  Future<void> _editDose() async {
+    final current = _p?['dose_mode'] as String?;
+    final auto = _p?['takes_dose'] == true;
+    final picked = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheet) => SafeArea(
+        child: ListView(shrinkWrap: true, children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+            child: T('Maelekezo ya matumizi kaunta', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            child: T('Kawaida: dawa (kwa Aina, aina ya dawa au vipimo kama kidonge, chupa, ml, tone) zinaonyesha "Jinsi ya kutumia". Badilisha hapa kwa bidhaa ambayo kanuni zimeikosea.',
+                style: const TextStyle(fontSize: 12.5, color: mutedText)),
+          ),
+          for (final (v, label) in [
+            ('', tr('Kawaida (:a)', {'a': auto && current == null ? tr('inaonyesha') : (current == null ? tr('haionyeshi') : tr('kanuni za duka'))})),
+            ('yes', tr('Onyesha daima')),
+            ('no', tr('Usionyeshe')),
+          ])
+            ListTile(
+              title: Text(label),
+              trailing: (current ?? '') == v ? const Icon(Icons.check_circle, color: brandGreen) : null,
+              onTap: () => Navigator.of(sheet).pop(v),
+            ),
+        ]),
+      ),
+    );
+    if (picked == null) return;
+    try {
+      await _api.patch('products/${widget.productId}', {'dose_mode': picked.isEmpty ? null : picked});
+      _toast(tr('Imehifadhiwa.'));
+      _load();
+    } on ApiException catch (e) {
+      _toast(e.message, error: true);
+    }
+  }
+
   static String _rxName(String c) => switch (c) {
         'prescription' => tr('Inahitaji cheti'),
         'controlled' => tr('Inadhibitiwa (lazima)'),
@@ -566,6 +607,24 @@ class _ProductStockScreenState extends State<ProductStockScreen> {
           ]),
         ),
       ),
+      // v0.57.4 does the till offer directions for it?
+      if (_p?['takes_dose'] != null)
+        InkWell(
+          onTap: _can(Perm.editPrices) ? _editDose : null,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            child: Row(children: [
+              Expanded(
+                child: Text(
+                  tr('Jinsi ya kutumia kaunta: :a', {'a': _p?['takes_dose'] == true ? tr('inaonyesha') : tr('haionyeshi')}) +
+                      (_p?['dose_mode'] != null ? ' · ${tr('umechagua')}' : ''),
+                  style: const TextStyle(fontSize: 13, color: mutedText),
+                ),
+              ),
+              if (_can(Perm.editPrices)) const Icon(Icons.edit_outlined, size: 18, color: mutedText),
+            ]),
+          ),
+        ),
     ]);
   }
 

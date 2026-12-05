@@ -157,7 +157,7 @@ const _keep = Object();
 
 /// A medicine is anything with a prescription class, a dose already learned,
 /// or a medicine form (tablet, syrup…). Soap and diapers get no dose row.
-bool isMedicine(Product p) => p.needsRx || p.usualDose != null || (p.form != null && p.form != 'other');
+bool isMedicine(Product p) => p.takesDose ?? (p.needsRx || p.usualDose != null || (p.form != null && p.form != 'other'));   // v0.57.4 the server decides
 
 /// Dose and prescription of one product in the basket. Kept by product id in
 /// the Cart, so changing the unit or the quantity never loses them.
