@@ -2840,4 +2840,10 @@ const en = <String, String>{
   'yamelipwa :a · yanasubiri :b · yameshindwa :c · yameisha muda :d': ':a paid · :b waiting · :c failed · :d expired',
   'zimetumwa :a · zimeshindwa :b': ':a sent · :b failed',
   'zinasubiri :a · zimeshindwa :b': ':a waiting · :b failed',
+  // v0.58.2 checkout payment row
+  'punguzo :a': 'discount :a',
+  'Njia nyingine za malipo': 'Other ways to pay',
+  'Namba :n': 'Number :n',
+  'Sehemu kwa simu, sehemu taslimu…': 'Part by mobile, part in cash…',
+  'Weka mteja': 'Add customer',
 };

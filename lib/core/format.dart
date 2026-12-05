@@ -20,6 +20,14 @@ String? payNumberOf(String key) {
 }
 
 /// cash | mobile | bank | insurance | credit: for the icon.
+/// v0.58.2 How many sales used this way in the last 30 days (0 from an older server).
+int payUsesOf(String key) {
+  for (final p in _shopPay) {
+    if (p['key'] == key) return p['uses_30d'] is num ? (p['uses_30d'] as num).toInt() : 0;
+  }
+  return 0;
+}
+
 String payKindOf(String key) {
   for (final p in _shopPay) {
     if (p['key'] == key) return '${p['method']}';

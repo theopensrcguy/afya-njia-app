@@ -865,6 +865,18 @@ First fixes from the phone after v0.57.
 - Debt reminder SMS are switched on from the web's Madeni page, and the app needs no change for them.
 - Applied with `patch.py`, which changes only the few lines involved, so v0.57.1–v0.57.3 stay as they are. Checked with the Dart analyzer here.
 
+### v0.58.2: the checkout's top 3 ways of paying
+- **Why:** the payment part took about 42% of the screen and the basket showed 1½ medicines. Now it's about 20%, and the basket shows about 4.
+- **Total:** `Jumla` and the total sit on one slim line, with the discount shown small under the total.
+- **Ways of paying:** one row with the shop's three most used ways in the last 30 days (`uses_30d` from `GET me`; Taslimu always in, and first), then **Zaidi**.
+  - Zaidi opens a sheet with every other way (and its Lipa number) and **Gawanya malipo**.
+  - A way chosen there shows in the Zaidi slot with its ✓.
+  - Each choice is at least 48 tall, the chosen one has a ✓ as well as the green border, and long names go to two lines instead of being cut.
+- **Lipa number:** "Mteja alipe namba 512345" is a small line under the row.
+- **Rare actions:** Punguzo and Weka mteja are small links side by side. A chosen customer, credit and Bima still show their cards.
+- Older servers send no counts: the row then shows the first three in the shop's own order.
+- Version `0.58.2+19` (`appVersion` 0.58.2). Needs server v0.58.2 for the order.
+
 ### v0.58: update floor, Afya ya mfumo, levels on tickets, the licence by photo
 - **`core/app_release.dart`:**
   - `appVersion` (keep it the same as pubspec) is sent as `X-App-Version` on every request.

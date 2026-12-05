@@ -5,7 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../core/api_client.dart';
 import '../../core/brand.dart';
 import '../../core/dialogs.dart';
-import '../../core/format.dart' show asInt, paymentLabels, partLabel, payNumberOf, payKindOf;
+import '../../core/format.dart' show payUsesOf, asInt, paymentLabels, partLabel, payNumberOf, payKindOf;
 import '../../core/money.dart';
 import '../../core/units.dart';
 import '../credit/customer_picker.dart';
@@ -427,37 +427,144 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
         _ => Icons.payments_outlined,
       };
 
-  Widget _payTile(String method, IconData icon) {
-    final on = _cart.paymentMethod == method;
-    return Material(
-      color: on ? const Color(0xFFDDF3EA) : Colors.white,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
-        side: BorderSide(color: on ? brandGreen : const Color(0xFFDCE5E1), width: on ? 1.6 : 1),
-      ),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(14),
-        onTap: _cart.canEdit
-            ? () {
-                HapticFeedback.selectionClick();
-                _cart.setPaymentMethod(method);
-              }
-            : null,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Icon(icon, size: 21, color: on ? brandGreen : mutedText),
-            const SizedBox(height: 4),
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Text(paymentLabels[method] ?? method,
-                  maxLines: 1, style: TextStyle(fontSize: 13, fontWeight: on ? FontWeight.w800 : FontWeight.w600, color: on ? brandGreen : inkColor)),
+  /// v0.58.2 The shop's three most used ways in the last 30 days (Taslimu always
+  /// among them), Taslimu first. Fewer than four ways: all of them.
+  List<String> get _topPay {
+    final all = _cart.allowedMethods;
+    if (all.length <= 3) return all;
+    final pos = {for (var i = 0; i < all.length; i++) all[i]: i};
+    final byUse = [...all]..sort((a, b) {
+        final u = payUsesOf(b).compareTo(payUsesOf(a));
+        return u != 0 ? u : pos[a]!.compareTo(pos[b]!);
+      });
+    var top = byUse.take(3).toList();
+    if (all.contains('cash') && !top.contains('cash')) top = [top[0], top[1], 'cash'];
+    top.sort((a, b) => a == 'cash' ? -1 : (b == 'cash' ? 1 : byUse.indexOf(a).compareTo(byUse.indexOf(b))));
+    return top;
+  }
+
+  /// One row: the top ways, then Zaidi (the rest, and Gawanya malipo).
+  /// At least 48 tall; the chosen one has a ✓ as well as the green, and a
+  /// long label goes to two lines instead of being cut.
+  Widget _payRow() {
+    final top = _topPay;
+    final chosen = _cart.paymentMethod;
+    final inMore = !top.contains(chosen);
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(color: const Color(0xFFEFF4F2), borderRadius: BorderRadius.circular(16)),
+      child: IntrinsicHeight(
+        child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          for (final m in top) Expanded(child: _paySegment(paymentLabels[m] ?? m, chosen == m, () => _cart.setPaymentMethod(m))),
+          Expanded(
+            child: _paySegment(
+              inMore ? (paymentLabels[chosen] ?? chosen) : tr('Zaidi'),
+              inMore,
+              _morePay,
+              trailing: Icons.expand_more_rounded,
             ),
-          ]),
+          ),
+        ]),
+      ),
+    );
+  }
+
+  Widget _paySegment(String label, bool on, VoidCallback onTap, {IconData? trailing}) {
+    return Semantics(
+      button: true,
+      selected: on,
+      child: Material(
+        color: on ? Colors.white : Colors.transparent,
+        borderRadius: BorderRadius.circular(12),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: _cart.canEdit
+              ? () {
+                  HapticFeedback.selectionClick();
+                  onTap();
+                }
+              : null,
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 48),
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+            decoration: on ? BoxDecoration(borderRadius: BorderRadius.circular(12), border: Border.all(color: brandGreen, width: 1.5)) : null,
+            alignment: Alignment.center,
+            child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+              if (on) ...[const Icon(Icons.check_rounded, size: 16, color: brandGreen), const SizedBox(width: 3)],
+              Flexible(
+                child: Text(label,
+                    maxLines: 2,
+                    textAlign: TextAlign.center,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 13.5, height: 1.15, fontWeight: on ? FontWeight.w800 : FontWeight.w600, color: on ? brandGreen : inkColor)),
+              ),
+              if (trailing != null && !on) Icon(trailing, size: 18, color: mutedText),
+            ]),
+          ),
         ),
       ),
     );
   }
+
+  /// Zaidi: every other way of paying, and Gawanya malipo.
+  Future<void> _morePay() async {
+    final top = _topPay;
+    final rest = [for (final m in _cart.allowedMethods) if (!top.contains(m)) m];
+    final pick = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (s) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 6),
+            child: Align(alignment: Alignment.centerLeft, child: T('Njia nyingine za malipo', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16))),
+          ),
+          for (final m in rest)
+            ListTile(
+              minTileHeight: 52,
+              leading: Icon(_payIcon(m), color: _cart.paymentMethod == m ? brandGreen : mutedText),
+              title: Text(paymentLabels[m] ?? m, style: const TextStyle(fontWeight: FontWeight.w700)),
+              subtitle: payNumberOf(m) == null ? null : Text(tr('Namba :n', {'n': payNumberOf(m)!})),
+              trailing: _cart.paymentMethod == m ? const Icon(Icons.check_rounded, color: brandGreen) : null,
+              onTap: () => Navigator.of(s).pop(m),
+            ),
+          if (_cart.maxParts >= 2)
+            ListTile(
+              minTileHeight: 52,
+              leading: const Icon(Icons.call_split, color: mutedText),
+              title: const T('Gawanya malipo', style: TextStyle(fontWeight: FontWeight.w700)),
+              subtitle: T('Sehemu kwa simu, sehemu taslimu…'),
+              onTap: () => Navigator.of(s).pop('__split'),
+            ),
+          const SizedBox(height: 8),
+        ]),
+      ),
+    );
+    if (pick == null || !mounted) return;
+    if (pick == '__split') {
+      _cart.startSplit();
+    } else {
+      _cart.setPaymentMethod(pick);
+    }
+  }
+
+  /// "+ Mteja" as a small link (the customer is optional on a cash sale).
+  Widget _addCustomerLink() => TextButton.icon(
+        onPressed: _cart.canEdit
+            ? () async {
+                final picked = await pickCustomer(context, api: widget.api, canApprove: widget.canApproveCredit, forCredit: false);
+                if (picked == null) return;
+                _cart.setCustomer(picked);
+                if (!customerAgreed(picked) && mounted) {
+                  final yes = await askCustomerConsent(context, api: widget.api, customer: picked);
+                  if (yes != null && _cart.customer?['id'] == picked['id']) _cart.setCustomer({...picked, ...yes});
+                }
+              }
+            : null,
+        style: TextButton.styleFrom(minimumSize: const Size(48, 44), visualDensity: VisualDensity.compact),
+        icon: const Icon(Icons.person_add_alt_1_outlined, size: 17),
+        label: const T('Weka mteja'),
+      );
 
   Widget _buildEmpty() {
     return Center(
@@ -809,67 +916,48 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Row(
-                children: [
-                  TextButton.icon(
-                    onPressed: _cart.canEdit ? _editDiscount : null,
-                    icon: const Icon(Icons.local_offer_outlined, size: 18),
-                    label: Text(_cart.discount > 0 ? tr('Punguzo :a', {'a': formatTsh(_cart.discount)}) : tr('Punguzo')),
-                  ),
-                  const SizedBox(width: 8),
-                  // The label sits above the amount, so a long total never covers it.
-                  Expanded(
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                      const T('Jumla', style: TextStyle(color: mutedText, fontSize: 12)),
-                      FittedBox(
-                        fit: BoxFit.scaleDown,
-                        alignment: Alignment.centerRight,
-                        child: Text(formatTsh(_cart.total), style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
-                      ),
-                    ]),
-                  ),
-                ],
-              ),
+              // v0.58.2 one slim line: Jumla, and the total (a discount shows under it).
+              Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                const T('Jumla', style: TextStyle(color: mutedText, fontSize: 13, fontWeight: FontWeight.w600)),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                    if (_cart.discount > 0)
+                      Text(tr('punguzo :a', {'a': formatTsh(_cart.discount)}), style: const TextStyle(fontSize: 11.5, color: mutedText)),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerRight,
+                      child: Text(formatTsh(_cart.total), style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
+                    ),
+                  ]),
+                ),
+              ]),
               const SizedBox(height: 8),
               if (_cart.isSplit) _buildSplit() else ...[
-                // Equal tiles with an icon: every label fits ("Insurance" used to wrap).
-                // v0.54: the shop's ways in its order, four to a row.
-                for (var r = 0; r < _cart.allowedMethods.length; r += 4)
-                  Padding(
-                    padding: EdgeInsets.only(top: r == 0 ? 0 : 6),
-                    child: Row(children: [
-                      for (var i = r; i < r + 4; i++)
-                        Expanded(
-                          child: i < _cart.allowedMethods.length
-                              ? Padding(padding: const EdgeInsets.symmetric(horizontal: 3), child: _payTile(_cart.allowedMethods[i], _payIcon(_cart.allowedMethods[i])))
-                              : const SizedBox.shrink(),
-                        ),
-                    ]),
-                  ),
+                // v0.58.2 the shop's three most used ways in one row; everything else under Zaidi.
+                _payRow(),
                 if (payNumberOf(_cart.paymentMethod) case final n?)
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
-                    child: Row(children: [
-                      const Icon(Icons.info_outline_rounded, size: 16, color: mutedText),
-                      const SizedBox(width: 6),
-                      Expanded(child: Text.rich(TextSpan(style: const TextStyle(fontSize: 13, color: mutedText), children: [
-                        TextSpan(text: tr('Mteja alipe namba')),
-                        const TextSpan(text: ' '),
-                        TextSpan(text: n, style: const TextStyle(fontWeight: FontWeight.w800, color: inkColor)),
-                      ]))),
-                    ]),
+                    padding: const EdgeInsets.fromLTRB(4, 6, 4, 0),
+                    child: Text.rich(TextSpan(style: const TextStyle(fontSize: 12.5, color: mutedText), children: [
+                      TextSpan(text: tr('Mteja alipe namba')),
+                      const TextSpan(text: ' '),
+                      TextSpan(text: n, style: const TextStyle(fontWeight: FontWeight.w800, color: inkColor)),
+                    ])),
                   ),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: TextButton.icon(
-                    onPressed: _cart.canEdit ? _cart.startSplit : null,
-                    icon: const Icon(Icons.call_split, size: 18),
-                    label: const T('Gawanya malipo'),
-                  ),
-                ),
               ],
-              if (_cart.usesInsurance) _buildInsurance(),
-              _cart.creditDue > 0 ? _buildCustomer() : _buildOptionalCustomer(),
+              if (_cart.usesInsurance) Padding(padding: const EdgeInsets.only(top: 8), child: _buildInsurance()),
+              if (_cart.creditDue > 0) _buildCustomer() else if (_cart.customer != null) _buildOptionalCustomer(),
+              // Rare actions: small links on one line.
+              Wrap(spacing: 4, children: [
+                TextButton.icon(
+                  onPressed: _cart.canEdit ? _editDiscount : null,
+                  style: TextButton.styleFrom(minimumSize: const Size(48, 44), visualDensity: VisualDensity.compact),
+                  icon: const Icon(Icons.local_offer_outlined, size: 17),
+                  label: Text(_cart.discount > 0 ? tr('Punguzo :a', {'a': formatTsh(_cart.discount)}) : tr('Punguzo')),
+                ),
+                if (_cart.customer == null && _cart.creditDue == 0) _addCustomerLink(),
+              ]),
               // v0.57 a prescription medicine waits for its prescription (or the reason it goes without)
               if (_cart.rxProblem case final l? when !_cart.uncertain)
                 Padding(
