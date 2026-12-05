@@ -2780,4 +2780,5 @@ const en = <String, String>{
   // v0.57.6 dose units
   'paka': 'apply',
   'matone :n': ':n drops',
+  'tone :n': ':n drop',
 };

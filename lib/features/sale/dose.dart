@@ -66,7 +66,7 @@ class Dose {
     final what = switch (unit) {
       'paka' => tr('paka'),
       'ml' => '${a}ml',
-      'tone' || 'matone' => tr('matone :n', {'n': a}),
+      'tone' || 'matone' => a == '1' ? tr('tone :n', {'n': a}) : tr('matone :n', {'n': a}),
       _ => a,
     };
     if (t == 0) return '$what · ${tr('inapohitajika')}';
@@ -160,7 +160,7 @@ class Dose {
       final how = times == 0 ? 'inapohitajika' : 'mara $times kwa siku';
       final what = switch (unit) {
         'paka' => 'paka',
-        'tone' || 'matone' => 'matone $amount',
+        'tone' || 'matone' => amount == '1' ? 'tone 1' : 'matone $amount',
         _ => '$amount ${unit ?? baseUnit}',
       };
       out.add('$what $how');

@@ -865,6 +865,9 @@ First fixes from the phone after v0.57.
 - Debt reminder SMS are switched on from the web's Madeni page, and the app needs no change for them.
 - Applied with `patch.py`, which changes only the few lines involved, so v0.57.1–v0.57.3 stay as they are. Checked with the Dart analyzer here.
 
+### v0.57.7: "tone 1"
+- One drop shows as "tone 1" ("1 drop" in English) on the chips, the folded line and the printed dose. Version `0.57.7+17`.
+
 ### v0.57.6: a dose in the patient's words (ml, matone, paka)
 - `Product.doseKind` comes from the server's `dose_kind`. `Dose.kinds` gives each kind its chips and unit:
   - syrup: 2.5 · 5 · 10 ml;
