@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../billing/pay_dialog.dart' show payInAppAllowed;
+
 /// What's written in Msaada (v0.48.2): common questions, and Mwongozo, the
 /// step-by-step "how to use the app". Kiswahili is the key; English lives in
 /// i18n_en.dart like every other text. Kept in the app so it opens with no
@@ -21,7 +23,11 @@ class HelpGuide {
 
 const helpTopics = ['Kuanza', 'Mauzo', 'Hisa', 'Mizigo', 'Malipo', 'Akaunti'];
 
-const helpQuestions = <HelpQuestion>[
+/// On iPhone the answers about paying inside the app are left out (see payInAppAllowed).
+List<HelpQuestion> get helpQuestions =>
+    payInAppAllowed ? _helpQuestions : [for (final h in _helpQuestions) if (!h.a.contains('Lipia')) h];
+
+const _helpQuestions = <HelpQuestion>[
   HelpQuestion('Kuanza', 'Nianzie wapi duka likiwa jipya?',
       'Ingiza hisa yako ya mwanzo: Hisa → Pokea mzigo (au Ingiza kwa wingi kwenye kompyuta). Kisha ongeza wafanyakazi kwenye Zaidi → Wafanyakazi, na uanze kuuza kwenye Uza.'),
   HelpQuestion('Kuanza', 'Mfanyakazi mpya ataingiaje?',

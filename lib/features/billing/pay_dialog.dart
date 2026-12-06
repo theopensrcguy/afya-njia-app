@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show defaultTargetPlatform, TargetPlatform;
 import 'package:flutter/material.dart';
 
 import '../../core/api_client.dart';
@@ -13,6 +14,11 @@ import '../../core/phone_field.dart';
 /// asks for their mobile money PIN; this window waits for the answer.
 /// [placeId] = the owner's place in the shop being paid for (this one or another).
 /// Returns true when the payment was confirmed.
+/// Paying the subscription inside the app is offered everywhere except on
+/// iPhone/iPad: Apple's rule 3.1.1 allows only its own in-app purchase there,
+/// and refuses apps that point to other ways of paying. iPhone shows status only.
+bool get payInAppAllowed => defaultTargetPlatform != TargetPlatform.iOS;
+
 Future<bool> payForShop(BuildContext context, {required ApiClient api, required int placeId, required String shopName}) async {
   final ok = await showDialog<bool>(
     context: context,

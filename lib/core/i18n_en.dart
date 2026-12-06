@@ -2933,4 +2933,7 @@ const en = <String, String>{
   'sawa :a · angalia :b · mabaya :c': 'fine :a · look :b · bad :c',
   // v0.59.3
   'Laini (kawaida)': 'Soft (default)',
+  // v0.59.6
+  'Futa akaunti yangu': 'Delete my account',
+  'Ombi litakwenda kwa Saola. Watakupigia kuthibitisha ni wewe, kisha ndani ya siku 30 watafunga uwezo wa kuingia na kufuta taarifa zako binafsi. Jina lako linaweza kubaki kwenye mauzo uliyofanya, kwa sababu ni rekodi ya duka.': 'The request goes to Saola. They will call to confirm it\'s you, then within 30 days close sign-in and erase your personal details. Your name may stay on sales you made, as they are the shop\'s records.',
 };

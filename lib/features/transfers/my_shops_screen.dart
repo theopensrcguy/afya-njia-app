@@ -140,7 +140,7 @@ class _MyShopsScreenState extends State<MyShopsScreen> {
                     ].join('\n')),
                     isThreeLine: _billingLine(s) != null,
                     trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-                      if (s['can_pay_online'] == true)
+                      if (s['can_pay_online'] == true && payInAppAllowed)
                         TextButton(onPressed: () => _pay(s), child: const T('Lipia')),
                       s['current'] == true
                           ? T('uko hapa', style: const TextStyle(color: brandGreen, fontWeight: FontWeight.w800))
@@ -150,6 +150,7 @@ class _MyShopsScreenState extends State<MyShopsScreen> {
                 ),
               if (_error != null) Text(_error!, style: const TextStyle(color: dangerRed)),
               if (widget.session.user!.isOwner) ...[
+                if (payInAppAllowed)
                 T(
                     (_shops ?? const []).any((s) => s['can_pay_online'] == true)
                         ? 'Kila duka linalipiwa peke yake. Bonyeza "Lipia": simu yako itakuomba PIN ya pesa za simu, na tarehe inasogea yenyewe malipo yakithibitishwa.'

@@ -257,7 +257,7 @@ class _HomeScreenState extends State<HomeScreen> {
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text('${s['message'] ?? ''}', style: TextStyle(color: bad ? dangerRed : const Color(0xFF7A5300), fontWeight: FontWeight.w600)),
-            if (user.isOwner)
+            if (user.isOwner && payInAppAllowed)
               TextButton(
                 style: TextButton.styleFrom(padding: EdgeInsets.zero, visualDensity: VisualDensity.compact),
                 onPressed: user.canPayOnline
