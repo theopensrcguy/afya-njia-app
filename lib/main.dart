@@ -145,9 +145,11 @@ class AfyaNjiaApp extends StatelessWidget {
       home: ListenableBuilder(
         listenable: Listenable.merge([session, lang]),
         builder: (context, _) => KeyedSubtree(
-          // A new key when the language changes: the screens below start
-          // fresh, so every text is drawn again in the new language.
-          key: ValueKey(lang.code),
+          // Signed in: a new key when the language changes, so every screen starts
+          // fresh in the new language (some screens keep texts they made earlier).
+          // Signed out (v0.59.13): the same key, so the sign-in screen stays where it
+          // is and only its words change: no reload, no flash (T listens to lang).
+          key: session.isLoggedIn ? ValueKey(lang.code) : const ValueKey('sign-in'),
           child: _gate(),
         ),
       ),

@@ -277,7 +277,12 @@ class _PinScreenState extends State<PinScreen> {
         },
         child: wide
             ? _wideLayout()
-            : switch (_look) {
+            // v0.59.14: loading gets its own calm screen (the mark on deep green).
+            // It used to borrow the "sign in with your number" layout, which flashed
+            // past on every launch before "Karibu tena".
+            : _loading && _info == null
+                ? _loadingLayout()
+                : switch (_look) {
                 'glass' => _glassLayout(),
                 'calm' => _calmLayout(),
                 _ => _phoneLayout(),
@@ -369,6 +374,28 @@ class _PinScreenState extends State<PinScreen> {
                 ),
               ),
             ),
+          ),
+        ]);
+      }),
+    );
+  }
+
+  Widget _loadingLayout() {
+    return ColoredBox(
+      color: _deep,
+      child: LayoutBuilder(builder: (context, box) {
+        final hero = box.maxHeight >= 800 ? 88.0 : (box.maxHeight >= 700 ? 76.0 : 56.0);
+        return Stack(children: [
+          Positioned(top: -90, right: -80, child: _glow(260, const Color(0xFF2E7D62), .55)),
+          Positioned(top: box.maxHeight * .32, left: -110, child: _glow(240, const Color(0xFF1B5A47), .7)),
+          Center(
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              SignInMark(size: hero),
+              const SizedBox(height: 10),
+              const Text('Afya Njia', style: TextStyle(color: Color(0xFFE4F1EC), fontSize: 17, fontWeight: FontWeight.w800, letterSpacing: .3)),
+              const SizedBox(height: 28),
+              const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.2, color: _mint)),
+            ]),
           ),
         ]);
       }),

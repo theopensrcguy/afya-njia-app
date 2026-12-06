@@ -87,9 +87,15 @@ class T extends StatelessWidget {
   final TextOverflow? overflow;
   final bool? softWrap;
 
+  // v0.59.13: listens to the language itself, so a const T redraws in place when
+  // Kiswahili ⇄ English changes. The sign-in screen no longer has to be thrown away
+  // and loaded again (that was the flash and the extra server call).
   @override
-  Widget build(BuildContext context) =>
-      Text(tr(data), style: style, textAlign: textAlign, maxLines: maxLines, overflow: overflow, softWrap: softWrap);
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: lang,
+        builder: (context, _) =>
+            Text(tr(data), style: style, textAlign: textAlign, maxLines: maxLines, overflow: overflow, softWrap: softWrap),
+      );
 }
 
 /// "Kiswahili | English", for the sign-in screen (on green) and the More menu.

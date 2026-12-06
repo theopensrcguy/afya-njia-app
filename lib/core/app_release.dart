@@ -6,7 +6,7 @@ import 'i18n.dart';
 /// v0.58 This app's version, sent with every request (X-App-Version) so the
 /// server knows which phones run what (Saola: Afya ya mfumo) and can stop an
 /// app that is too old to be safe. Keep it the same as `version:` in pubspec.yaml.
-const appVersion = '0.59.3';
+const appVersion = '1.0.0';
 
 /// Set when the server says this version must update (426, or `me.app.required`).
 final appUpdate = ValueNotifier<Map<String, dynamic>?>(null);
