@@ -1,4 +1,6 @@
+import 'package:flutter/cupertino.dart' show CupertinoPageTransitionsBuilder;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'core/app_release.dart';
 import 'core/appearance.dart';
@@ -21,6 +23,16 @@ Future<void> main() async {
   await lang.load();
   // Text size and font chosen on this phone (v0.50), before the first screen draws.
   await appearance.load();
+  // v0.59.3 Android: draw behind clear status and navigation bars (iPhone does
+  // already), so the top and bottom of the screen aren't grey strips.
+  SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+  SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
+    statusBarColor: Colors.transparent,
+    statusBarIconBrightness: Brightness.dark,
+    systemNavigationBarColor: Colors.transparent,
+    systemNavigationBarIconBrightness: Brightness.dark,
+    systemNavigationBarContrastEnforced: false,
+  ));
 
   // One ApiClient and one Session for the whole app. They are created here,
   // once, and passed down to the screens that need them (no global variables).
@@ -75,14 +87,50 @@ class AfyaNjiaApp extends StatelessWidget {
       ),
       // Coming back to a screen never reopens its keyboard.
       navigatorObservers: [keyboardObserver],
+      // v0.59.3 the same calm look on Android as on iPhone: bouncing scroll,
+      // sliding pages, soft ripples, flat bars (see cleanTheme notes below).
+      scrollBehavior: const _CalmScroll(),
       theme: ThemeData(
         useMaterial3: true,
         fontFamily: appearance.fontFamily,
-        colorScheme: ColorScheme.fromSeed(seedColor: brandGreen, primary: brandGreen),
+        colorScheme: ColorScheme.fromSeed(seedColor: brandGreen, primary: brandGreen, surfaceTint: Colors.transparent),
         scaffoldBackgroundColor: pageBackground,
+        // Android's defaults are what made it look busier than the iPhone:
+        //  - pages zoomed in → now they slide, like iPhone (and swipe back works);
+        //  - the sparkle ripple on every tap → a soft plain ripple;
+        //  - bars and sheets tinted green when scrolled under (Material 3) → flat;
+        //  - titles on the left → centred, like iPhone.
+        pageTransitionsTheme: const PageTransitionsTheme(builders: {
+          TargetPlatform.android: CupertinoPageTransitionsBuilder(),
+          TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
+        }),
+        splashFactory: InkRipple.splashFactory,
+        appBarTheme: const AppBarTheme(
+          centerTitle: true,
+          elevation: 0,
+          scrolledUnderElevation: 0,
+          surfaceTintColor: Colors.transparent,
+          backgroundColor: pageBackground,
+          foregroundColor: Color(0xFF16231F),
+          systemOverlayStyle: SystemUiOverlayStyle(
+            statusBarColor: Colors.transparent,
+            statusBarIconBrightness: Brightness.dark,
+            statusBarBrightness: Brightness.light,
+            systemNavigationBarColor: pageBackground,
+            systemNavigationBarIconBrightness: Brightness.dark,
+            systemNavigationBarDividerColor: Colors.transparent,
+          ),
+        ),
+        bottomSheetTheme: const BottomSheetThemeData(surfaceTintColor: Colors.transparent, backgroundColor: Colors.white),
+        cardTheme: const CardThemeData(surfaceTintColor: Colors.transparent, elevation: 0),
+        popupMenuTheme: const PopupMenuThemeData(surfaceTintColor: Colors.transparent, color: Colors.white),
+        navigationBarTheme: const NavigationBarThemeData(surfaceTintColor: Colors.transparent, elevation: 0),
+        snackBarTheme: const SnackBarThemeData(behavior: SnackBarBehavior.floating),
         // Every dialog: a readable title, not the 24pt headline that a long
         // product name turned into a wall of text (v0.46.1).
         dialogTheme: DialogThemeData(
+          surfaceTintColor: Colors.transparent,
+          backgroundColor: Colors.white,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
           titleTextStyle: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: Color(0xFF16231F), height: 1.25),
         ),
@@ -118,4 +166,13 @@ class AfyaNjiaApp extends StatelessWidget {
     if (session.user!.mustChangePin) return ChangePinScreen(session: session, forced: true);
     return HomeScreen(session: session);
   }
+}
+
+/// v0.59.3 The same scroll feel on every phone: a soft bounce at the ends
+/// (iPhone's), instead of Android's stretch. Pull-to-refresh still works.
+class _CalmScroll extends MaterialScrollBehavior {
+  const _CalmScroll();
+
+  @override
+  ScrollPhysics getScrollPhysics(BuildContext context) => const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics());
 }

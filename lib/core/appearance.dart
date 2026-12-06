@@ -18,11 +18,15 @@ class Appearance extends ChangeNotifier {
   static const _kSize = 'afya.text.size';
   static const _kFont = 'afya.text.font';
 
-  /// ndogo · kawaida · kubwa · simu (follow the phone)
-  String size = 'kawaida';
+  /// ndogo · kawaida · kubwa · simu (follow the phone).
+  /// v0.59.3: small by default (more of a list fits; the counter's long names
+  /// stay on two lines). A size someone already chose is kept.
+  String size = 'ndogo';
 
-  /// mfumo (the phone's own font) · laini (Nunito) · wazi (Inter)
-  String font = 'mfumo';
+  /// mfumo (the phone's own font) · laini (Nunito) · wazi (Inter).
+  /// v0.59.3: Nunito by default, bundled in the app, so Android and iPhone
+  /// look the same (Android's own Roboto is what made it look less clean).
+  String font = 'laini';
 
   static const sizes = {'ndogo': 0.9, 'kawaida': 1.0, 'kubwa': 1.12};
   static const fonts = ['mfumo', 'laini', 'wazi'];
@@ -61,7 +65,7 @@ class Appearance extends ChangeNotifier {
   /// The others come from google_fonts: downloaded once, then kept on the phone;
   /// with no internet the first time, the phone's font is used until it arrives.
   String? get fontFamily => switch (font) {
-        'laini' => GoogleFonts.nunito().fontFamily,
+        'laini' => 'Nunito', // bundled (pubspec fonts): no download, works offline
         'wazi' => GoogleFonts.inter().fontFamily,
         _ => null,
       };
@@ -74,7 +78,7 @@ class Appearance extends ChangeNotifier {
       };
 
   static String fontLabel(String k) => switch (k) {
-        'laini' => tr('Laini'),
+        'laini' => tr('Laini (kawaida)'),
         'wazi' => tr('Wazi'),
         _ => tr('Ya simu'),
       };
@@ -183,7 +187,7 @@ Future<void> showAppearanceSheet(BuildContext context) {
                   option(Appearance.fontLabel(k), appearance.font == k, () => appearance.setFont(k),
                       top: Text('Aa',
                           style: TextStyle(
-                              fontFamily: switch (k) { 'laini' => GoogleFonts.nunito().fontFamily, 'wazi' => GoogleFonts.inter().fontFamily, _ => null },
+                              fontFamily: switch (k) { 'laini' => 'Nunito', 'wazi' => GoogleFonts.inter().fontFamily, _ => null },
                               fontSize: 20,
                               fontWeight: FontWeight.w700,
                               color: inkColor,

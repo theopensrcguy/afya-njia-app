@@ -865,6 +865,33 @@ First fixes from the phone after v0.57.
 - Debt reminder SMS are switched on from the web's Madeni page, and the app needs no change for them.
 - Applied with `patch.py`, which changes only the few lines involved, so v0.57.1–v0.57.3 stay as they are. Checked with the Dart analyzer here.
 
+### v0.59.3: small text by default; Android looks like iPhone
+- **Defaults** (`Appearance`): text size **Ndogo** and font **Laini (Nunito)**. A size or font someone already chose on that phone is kept.
+- **Nunito is bundled** (`assets/fonts`, pubspec `fonts:`, weights 400 to 800, SIL OFL), not downloaded, so it shows offline too. Android used the phone's own font (Roboto), which is the biggest reason it looked less clean than the iPhone.
+- **The theme on Android** (`main.dart`):
+  - pages slide in like iPhone, with swipe back (`CupertinoPageTransitionsBuilder`);
+  - a soft plain ripple instead of the sparkle (`InkRipple`);
+  - bars, sheets, cards, dialogs and menus no longer turn green when scrolled under (`surfaceTint` transparent, `scrolledUnderElevation: 0`);
+  - titles are centred;
+  - snack bars float;
+  - lists bounce at the ends on every phone (`_CalmScroll`).
+- **Android draws edge to edge** behind clear status and navigation bars (`SystemUiMode.edgeToEdge`), so there are no grey strips at the top and bottom.
+- Version `0.59.3+23`.
+
+### v0.59.2: "Maduka yanayotumia mfumo" on one scale
+- **One scale:** the used (blue) and sold (green) lines share one scale, 0 to the number of shops (`Sparkline(max:)`). Each was scaled to its own highest day, so "sold" could look higher than "used", which can't happen.
+- **Clearer reading:** a coloured key with today's numbers, the 0 and top marks, and one line saying what each line counts.
+- **Shops tile:** "sawa 13 · angalia 0 · mabaya 0" instead of three grey dots.
+- Version `0.59.2+22`.
+
+### v0.59.1: health screens fit any text size
+- **Trend tiles** sit in rows that grow with their text (`tileGrid`) instead of a fixed-height grid. Large text overflowed one tile by 4.9 px.
+- **Server requests** show yesterday's whole day, not a guessed %.
+- **The disk tile** shows the percentage used and the GB free.
+- **A week with no errors** shows ✓ instead of empty bars.
+- **The jobs grid** heads its columns with the day of the month (01…07; today in bold), so nothing is cut.
+- Version `0.59.1+21`.
+
 ### v0.59: Afya ya mfumo redone, Afya ya maduka, Afya ya duka
 - **`features/health/`:** `ScoreRing`, `Sparkline`, `SimpleBars`, `ReasonList`, `ExplainBox` and `TrendTile`; `shopHealthBody()` is shared by the Saola drill-down and the owner's screen.
 - **Saola → Afya ya mfumo:**

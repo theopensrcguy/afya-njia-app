@@ -43,13 +43,7 @@ class _AfyaLoaderState extends State<AfyaLoader> with SingleTickerProviderStateM
           ),
           ScaleTransition(
             scale: Tween(begin: 0.86, end: 1.0).animate(CurvedAnimation(parent: _pulse, curve: Curves.easeInOut)),
-            child: Container(
-              width: s * 0.58,
-              height: s * 0.58,
-              decoration: BoxDecoration(color: brandGreen, borderRadius: BorderRadius.circular(s * 0.17)),
-              alignment: Alignment.center,
-              child: Text('A', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: s * 0.3)),
-            ),
+            child: Image.asset('assets/brand/afya-mark.png', width: s * 0.58, height: s * 0.58, filterQuality: FilterQuality.medium),
           ),
         ]),
       ),

@@ -2919,4 +2919,18 @@ const en = <String, String>{
   'mauzo leo': 'sales today',
   'mauzo leo :n': 'sales today :n',
   'simu :a/:b': 'phones :a/:b',
+  // v0.59.1
+  'jana siku nzima: :n': 'yesterday, whole day: :n',
+  'Diski ya seva iliyotumika': 'Server disk used',
+  'GB :f zimebaki kati ya :t': ':f GB free of :t',
+  'Hakuna hitilafu siku 7 zilizopita.': 'No errors in the last 7 days.',
+  'Namba za kupokea SMS za dharura: :n': 'Numbers that get alert SMS: :n',
+  'Tarehe ya mwisho ni leo.': 'The last date is today.',
+  // v0.59.2
+  'yametumia (leo :n)': 'used (today :n)',
+  'yameuza (leo :n)': 'sold (today :n)',
+  'Yametumia = yamefungua mfumo siku hiyo. Yameuza = yameandika angalau mauzo moja. Leo bado haijaisha.': 'Used = opened the system that day. Sold = recorded at least one sale. Today isn\'t over yet.',
+  'sawa :a · angalia :b · mabaya :c': 'fine :a · look :b · bad :c',
+  // v0.59.3
+  'Laini (kawaida)': 'Soft (default)',
 };
