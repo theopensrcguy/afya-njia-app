@@ -7,6 +7,7 @@ import '../../core/brand.dart';
 import '../../core/session.dart';
 import '../../models/staff.dart';
 import 'forgot_pin_screen.dart';
+import 'sign_in_mark.dart';
 import '../../core/i18n.dart';
 import '../../core/phone_field.dart';
 
@@ -49,38 +50,80 @@ class _PinScreenState extends State<PinScreen> {
   String? _pairingCode;
   String _pendingPin = '';
 
+  // v0.59.7: switching Kiswahili ⇄ English rebuilds the whole app (main.dart
+  // keys it by language), which used to throw this screen back to its start.
+  // Where the person was is kept for a moment across that rebuild. Never the PIN.
+  static ({bool byPhone, bool phoneDone, String phone, int? selectedId, SignInInfo? info, DateTime at})? _carry;
+
   @override
   void initState() {
     super.initState();
+    final c = _carry;
+    _carry = null;
+    if (c != null && DateTime.now().difference(c.at) < const Duration(seconds: 5)) {
+      _resume = c;
+      _phone.text = c.phone;
+      // v0.59.11: draw the same screen at once (no loading flash); _load refreshes quietly.
+      final info = c.info;
+      if (info != null) {
+        _info = info;
+        _loading = false;
+        _byPhone = c.byPhone || info.mode == 'new' || (info.mode == 'shared' && info.staff.isEmpty);
+        _phoneDone = c.phoneDone && _phoneReady;
+        _selected = info.mode == 'personal' ? info.lastUser : (info.staff.isEmpty ? null : info.staff.first);
+        for (final st in info.staff) {
+          if (st.id == c.selectedId) _selected = st;
+        }
+      }
+    }
     _phoneFocus.addListener(() {
       if (mounted) setState(() {});
     });
     WidgetsBinding.instance.addPostFrameCallback((_) => _load());
   }
 
+  ({bool byPhone, bool phoneDone, String phone, int? selectedId, SignInInfo? info, DateTime at})? _resume;
+
   @override
   void dispose() {
+    _carry = (byPhone: _byPhone, phoneDone: _phoneDone, phone: _phone.text, selectedId: _selected?.id, info: _info, at: DateTime.now());
     _phone.dispose();
     _phoneFocus.dispose();
     super.dispose();
   }
 
   Future<void> _load() async {
+    // Already showing (after a language switch): refresh without the loading screen.
+    final quiet = _info != null;
     setState(() {
-      _loading = true;
+      _loading = !quiet;
       _error = null;
     });
     try {
       final info = await widget.session.loadSignIn();
       if (!mounted) return;
       setState(() {
+        final keep = quiet ? (byPhone: _byPhone, selectedId: _selected?.id) : null;
         _info = info;
-        _byPhone = info.mode == 'new' || (info.mode == 'shared' && info.staff.isEmpty);
+        _byPhone = info.mode == 'new' || (info.mode == 'shared' && info.staff.isEmpty) || (keep?.byPhone ?? false);
         _selected = info.mode == 'personal' ? info.lastUser : (info.staff.isEmpty ? null : info.staff.first);
+        for (final st in info.staff) {
+          if (keep != null && st.id == keep.selectedId) _selected = st;
+        }
+        final r = _resume;
+        _resume = null;
+        if (r != null) {
+          _byPhone = _byPhone || r.byPhone;
+          _phoneDone = r.phoneDone && _phoneReady;
+          for (final st in info.staff) {
+            if (st.id == r.selectedId) _selected = st;
+          }
+        }
       });
-      if (_byPhone && !_phoneDone) _phoneFocus.requestFocus();
+      if (_byPhone && !_phoneDone && !quiet) _phoneFocus.requestFocus();
     } on ApiException catch (e) {
-      if (mounted) setState(() => _error = e.message);
+      // A quiet refresh that fails keeps the screen as it is.
+      if (mounted && !quiet) setState(() => _error = e.message);
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -201,7 +244,12 @@ class _PinScreenState extends State<PinScreen> {
   @override
   Widget build(BuildContext context) {
     final wide = _wide = MediaQuery.of(context).size.width >= 900;
-    return Scaffold(
+    return PopScope(
+      canPop: !_hasBack,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _goBack();
+      },
+      child: Scaffold(
       // White, not green: the iPhone keyboard has rounded top corners, and a
       // green background showed through them as two dark notches.
       backgroundColor: _sheetBg,
@@ -235,6 +283,7 @@ class _PinScreenState extends State<PinScreen> {
                 _ => _phoneLayout(),
               },
       ),
+    ),
     );
   }
 
@@ -244,7 +293,9 @@ class _PinScreenState extends State<PinScreen> {
   ///   sheet: a new phone, or by number: a shelf header and a white sheet (number, then PIN).
   /// Type is smaller than before (titles 19–22, keys 24): it read as shouting.
   String get _look {
-    if (_loading || _info == null || _pairingCode != null || _byPhone) return 'sheet';
+    if (_loading || _info == null || _pairingCode != null) return 'sheet';
+    // v0.59.7: step 2 by number is the same dark PIN screen as "Karibu tena".
+    if (_byPhone) return _phoneDone ? 'glass' : 'sheet';
     if (_info!.mode == 'personal' && _selected != null) return 'glass';
     if (_info!.mode == 'shared' && _info!.staff.isNotEmpty) return 'calm';
     return 'sheet';
@@ -259,6 +310,7 @@ class _PinScreenState extends State<PinScreen> {
       color: _deep,
       child: LayoutBuilder(builder: (context, box) {
         _keyH = _keysFor(box.maxHeight);
+        final hero = box.maxHeight >= 800 ? 88.0 : (box.maxHeight >= 700 ? 76.0 : 56.0);
         return Stack(children: [
           // Two soft lights behind the glass. Painted, not blurred: cheap on old phones.
           Positioned(top: -90, right: -80, child: _glow(260, const Color(0xFF2E7D62), .55)),
@@ -271,12 +323,35 @@ class _PinScreenState extends State<PinScreen> {
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(24, 10, 24, 16),
                     child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                      Row(children: [_logo(size: 32, nameSize: 16), const Spacer(), LanguageSwitch(onDark: true, compact: true, onChanged: lang.chooseSignedOut)]),
-                      const Spacer(),
-                      Text(tr('Karibu tena, :a', {'a': _selected!.name.split(' ').first}),
-                          style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w700, letterSpacing: -0.2)),
-                      const SizedBox(height: 4),
-                      const T('Weka PIN yako kuingia dukani.', style: TextStyle(color: _soft, fontSize: 13.5)),
+                      // v0.59.7: the logo lives in the middle now; the top keeps only the language
+                      // (and, by number, the way back).
+                      Row(children: [
+                        if (_byPhone) _stepBack(2, _editPhone),
+                        const Spacer(),
+                        LanguageSwitch(onDark: true, compact: true, onChanged: lang.chooseSignedOut),
+                      ]),
+                      // v0.59.8: everything above the PIN boxes is centred under the mark, so the
+                      // mark, the name and the greeting read as one block (left-aligned text under a
+                      // centred mark looked out of proportion). The mark is smaller than v0.59.7's.
+                      Expanded(
+                        child: Center(
+                          child: Column(mainAxisSize: MainAxisSize.min, children: [
+                            SignInMark(size: hero, opening: !_byPhone && box.maxHeight >= 700),
+                            const SizedBox(height: 10),
+                            const Text('Afya Njia', style: TextStyle(color: Color(0xFFE4F1EC), fontSize: 17, fontWeight: FontWeight.w800, letterSpacing: .3)),
+                          ]),
+                        ),
+                      ),
+                      if (_byPhone) ...[
+                        const T('Weka PIN yako', textAlign: TextAlign.center, style: TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w700, letterSpacing: -0.2)),
+                        const SizedBox(height: 8),
+                        Center(child: _phoneChip(onDark: true)),
+                      ] else ...[
+                        Text(tr('Karibu tena, :a', {'a': _selected!.name.split(' ').first}),
+                            textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w700, letterSpacing: -0.2)),
+                        const SizedBox(height: 4),
+                        const T('Weka PIN yako kuingia dukani.', textAlign: TextAlign.center, style: TextStyle(color: _soft, fontSize: 13.5)),
+                      ],
                       const SizedBox(height: 20),
                       _pinBoxes(dark: true),
                       const SizedBox(height: 10),
@@ -285,8 +360,10 @@ class _PinScreenState extends State<PinScreen> {
                       _keypad(dark: true),
                       const SizedBox(height: 12),
                       _primary(label: _signingIn ? 'Inaingia…' : 'Ingia', onPressed: _signingIn || _pin.length < _pinLength ? null : _submit, busy: _signingIn, light: true),
-                      const SizedBox(height: 8),
-                      _notMeButton(dark: true),
+                      if (!_byPhone) ...[
+                        const SizedBox(height: 8),
+                        _notMeButton(dark: true, label: tr('Si :a? Ingia hapa kwa namba yako', {'a': _selected!.name.split(' ').first})),
+                      ],
                     ]),
                   ),
                 ),
@@ -324,12 +401,7 @@ class _PinScreenState extends State<PinScreen> {
                   padding: const EdgeInsets.fromLTRB(20, 10, 20, 14),
                   child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                     Row(children: [
-                      Container(
-                        width: 30,
-                        height: 30,
-                        decoration: BoxDecoration(color: _deep, borderRadius: BorderRadius.circular(9)),
-                        child: const Icon(Icons.add_rounded, color: _mint, size: 22),
-                      ),
+                      Image.asset('assets/brand/afya-mark.png', width: 30, height: 30, filterQuality: FilterQuality.medium),
                       const SizedBox(width: 8),
                       const Text('Afya Njia', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15, color: inkColor)),
                       const Spacer(),
@@ -472,7 +544,9 @@ class _PinScreenState extends State<PinScreen> {
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               // B: a shelf of boxes behind the header (painted, so no image to download).
               Stack(children: [
-                const Positioned.fill(child: _ShelfPattern()),
+                // v0.59.7: plain deep green behind the number step (the title needs room);
+                // the shelves stay behind loading and "this phone is new".
+                Positioned.fill(child: _pairingCode != null ? const _ShelfPattern() : const ColoredBox(color: _deep)),
                 SafeArea(
                   bottom: false,
                   child: Padding(padding: const EdgeInsets.fromLTRB(24, 10, 24, 20), child: _header()),
@@ -570,12 +644,7 @@ class _PinScreenState extends State<PinScreen> {
 
   Widget _logo({double size = 36, bool withName = true, double nameSize = 19, String? sub}) {
     return Row(mainAxisSize: MainAxisSize.min, children: [
-      Container(
-        width: size,
-        height: size,
-        decoration: BoxDecoration(color: _mint, borderRadius: BorderRadius.circular(size * .28)),
-        child: Icon(Icons.add_rounded, color: _deep, size: size * .8),
-      ),
+      Image.asset('assets/brand/afya-mark.png', width: size, height: size, filterQuality: FilterQuality.medium),
       if (withName) ...[
         const SizedBox(width: 10),
         Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
@@ -592,7 +661,9 @@ class _PinScreenState extends State<PinScreen> {
     final back = _byPhone && _phoneDone && _pairingCode == null;
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Row(children: [
-        if (back)
+        if (_onPhoneStep && !_loading && _info != null)
+          _stepBack(1, null)
+        else if (back)
           _roundIcon(Icons.arrow_back_rounded, tr('Rudi kwenye namba ya simu'), _editPhone)
         else
           _logo(size: 36, nameSize: 19),
@@ -623,9 +694,9 @@ class _PinScreenState extends State<PinScreen> {
     if (_pairingCode != null) return [T('Kifaa hiki ni kipya', style: title)];
     if (_byPhone && !_phoneDone) {
       return [
-        T('Karibu Afya Njia', style: title),
+        T('Ingia kwa namba yako', style: title),
         // With the keyboard up, the line under the title goes, so the field and Endelea stay in view.
-        if (MediaQuery.viewInsetsOf(context).bottom == 0) ...[const SizedBox(height: 6), T('Ingia kwa namba yako ya simu na PIN.', style: sub)],
+        if (MediaQuery.viewInsetsOf(context).bottom == 0) ...[const SizedBox(height: 6), T('Namba ambayo duka lako lilikusajili.', style: sub)],
       ];
     }
     if (_byPhone) return [T('Weka PIN yako', style: title), const SizedBox(height: 10), _phoneChip(onDark: true)];
@@ -679,7 +750,8 @@ class _PinScreenState extends State<PinScreen> {
 
   /// v0.48.3: "Si wewe? Ingia hapa kwa namba" as a real button (icon, words, arrow):
   /// it must look like it takes you somewhere, not like a caption.
-  Widget _notMeButton({bool dark = false, String text = 'Si wewe? Ingia hapa kwa namba'}) {
+  /// [label]: already translated (it carries the person's name).
+  Widget _notMeButton({bool dark = false, String text = 'Si wewe? Ingia hapa kwa namba', String? label}) {
     final fg = dark ? Colors.white : inkColor;
     return Material(
       color: dark ? Colors.white.withValues(alpha: .10) : Colors.white,
@@ -700,7 +772,7 @@ class _PinScreenState extends State<PinScreen> {
               child: Icon(Icons.smartphone_rounded, size: 18, color: dark ? _mint : brandGreen),
             ),
             const SizedBox(width: 10),
-            Expanded(child: T(text, style: TextStyle(color: fg, fontWeight: FontWeight.w700, fontSize: 14))),
+            Expanded(child: Text(label ?? tr(text), style: TextStyle(color: fg, fontWeight: FontWeight.w700, fontSize: 14))),
             Icon(Icons.arrow_forward_rounded, size: 18, color: dark ? _mint : brandGreen),
           ]),
         ),
@@ -728,6 +800,59 @@ class _PinScreenState extends State<PinScreen> {
             ),
           ]),
         ),
+      ),
+    );
+  }
+
+  /// Is there a screen behind the number step? (Karibu tena, or the counter's list.)
+  /// A brand-new phone has none, so it shows no "‹".
+  bool get _canLeavePhone => _info != null && ((_info!.mode != 'new' && _info!.staff.isNotEmpty) || (_info!.mode == 'personal' && _info!.lastUser != null));
+
+  void _backFromPhone() {
+    _closeKeyboard();
+    setState(() {
+      _byPhone = false;
+      _phoneDone = false;
+      _pin = '';
+      _error = null;
+    });
+  }
+
+  /// "‹", and Android's back: one step back, never out of the app mid-way.
+  bool get _hasBack => _pairingCode != null || (_byPhone && (_phoneDone || _canLeavePhone));
+
+  void _goBack() {
+    if (_pairingCode != null) {
+      _cancelWaiting();
+    } else if (_byPhone && _phoneDone) {
+      _editPhone();
+    } else if (_byPhone && _canLeavePhone) {
+      _backFromPhone();
+    }
+  }
+
+  /// "‹ Hatua 1 kati ya 2 ▬ ▭" on the dark top. No arrow when there's nowhere to go back to.
+  Widget _stepBack(int step, VoidCallback? onBack) {
+    final row = Row(mainAxisSize: MainAxisSize.min, children: [
+      if (onBack != null) ...[const Icon(Icons.chevron_left_rounded, color: Color(0xFF9FE1CB), size: 24), const SizedBox(width: 2)],
+      Text(tr('Hatua :n kati ya 2', {'n': step}), style: const TextStyle(color: Color(0xFF9FE1CB), fontSize: 13, fontWeight: FontWeight.w600)),
+      const SizedBox(width: 8),
+      for (var i = 1; i <= 2; i++)
+        Container(
+          width: 16,
+          height: 4,
+          margin: const EdgeInsets.only(right: 4),
+          decoration: BoxDecoration(color: i <= step ? const Color(0xFF9FE1CB) : Colors.white.withValues(alpha: .18), borderRadius: BorderRadius.circular(2)),
+        ),
+    ]);
+    if (onBack == null) return Padding(padding: const EdgeInsets.symmetric(vertical: 10), child: row);
+    return Semantics(
+      button: true,
+      label: tr('Rudi'),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(10),
+        onTap: _signingIn ? null : onBack,
+        child: Padding(padding: const EdgeInsets.fromLTRB(0, 8, 8, 8), child: row),
       ),
     );
   }
@@ -852,11 +977,9 @@ class _PinScreenState extends State<PinScreen> {
   }
 
   Widget _phoneStep() {
+    // v0.59.7: the title above says what to do; the way back is "‹ Hatua 1 kati ya 2" at the top.
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      _steps(1),
-      const SizedBox(height: 22),
-      T('Namba ya simu', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: mutedText)),
-      const SizedBox(height: 6),
+      if (_wide) ...[_steps(1), const SizedBox(height: 22)],
       // v0.48.3: frosted glass: white into mint, a light edge and a soft shadow;
       // the edge turns mint while typing, a check when the number is whole.
       AnimatedContainer(
@@ -908,18 +1031,8 @@ class _PinScreenState extends State<PinScreen> {
       _primary(label: 'Endelea', onPressed: _phoneReady ? _confirmPhone : null, icon: Icons.arrow_forward_rounded),
       const SizedBox(height: 6),
       Center(child: _forgotLink()),
-      if ((_info!.mode != 'new' && _info!.staff.isNotEmpty) || _info!.mode == 'personal')
-        Center(
-          child: TextButton(
-            onPressed: () => setState(() {
-              _byPhone = false;
-              _phoneDone = false;
-              _pin = '';
-              _error = null;
-            }),
-            child: const T('Rudi', style: TextStyle(color: mutedText, fontWeight: FontWeight.w600)),
-          ),
-        ),
+      if (_canLeavePhone)
+        Center(child: TextButton(onPressed: _backFromPhone, child: const T('Rudi', style: TextStyle(color: mutedText, fontWeight: FontWeight.w600)))),
       if (MediaQuery.viewInsetsOf(context).bottom == 0) ...[
         const SizedBox(height: 4),
         T('Kila mauzo yanahifadhiwa kwa jina la aliyeingia.', textAlign: TextAlign.center, style: const TextStyle(color: mutedText, fontSize: 12)),
@@ -960,8 +1073,8 @@ class _PinScreenState extends State<PinScreen> {
           // v0.48.3: a pill, a softer green, pale mint while it can't be pressed yet.
           backgroundColor: light ? Colors.white : const Color(0xFF2F8A6C),
           foregroundColor: light ? _deep : Colors.white,
-          disabledBackgroundColor: light ? Colors.white.withValues(alpha: .14) : const Color(0xFFDDEEE6),
-          disabledForegroundColor: light ? _soft : const Color(0xFF7FA394),
+          disabledBackgroundColor: light ? Colors.white.withValues(alpha: .14) : const Color(0xFF9CC9B8),
+          disabledForegroundColor: light ? _soft : Colors.white,
           shape: const StadiumBorder(),
           elevation: 0,
         ),
@@ -1088,12 +1201,20 @@ class _PinScreenState extends State<PinScreen> {
           MaterialPageRoute(builder: (_) => ForgotPinScreen(api: widget.session.api, phone: _byPhone ? _phone.text.trim() : '')),
         );
         if (phone != null && mounted) {
+          // v0.59.8: a new PIN is set; back to where signing in normally starts
+          // ("Karibu tena" or the counter's list). Only a brand-new phone, which has
+          // no such screen, goes on to the PIN step with the number filled in.
           setState(() {
-            _byPhone = true;
             _phone.text = phone;
-            _phoneDone = phone.isNotEmpty && phoneProblem(phone) == null;
             _pin = '';
             _error = null;
+            if (_canLeavePhone) {
+              _byPhone = false;
+              _phoneDone = false;
+            } else {
+              _byPhone = true;
+              _phoneDone = phone.isNotEmpty && phoneProblem(phone) == null;
+            }
           });
         }
       },

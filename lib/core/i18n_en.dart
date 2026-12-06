@@ -2936,4 +2936,9 @@ const en = <String, String>{
   // v0.59.6
   'Futa akaunti yangu': 'Delete my account',
   'Ombi litakwenda kwa Saola. Watakupigia kuthibitisha ni wewe, kisha ndani ya siku 30 watafunga uwezo wa kuingia na kufuta taarifa zako binafsi. Jina lako linaweza kubaki kwenye mauzo uliyofanya, kwa sababu ni rekodi ya duka.': 'The request goes to Saola. They will call to confirm it\'s you, then within 30 days close sign-in and erase your personal details. Your name may stay on sales you made, as they are the shop\'s records.',
+  // v0.59.7 sign-in
+  'Si :a? Ingia hapa kwa namba yako': 'Not :a? Sign in here with your number',
+  'Hatua :n kati ya 2': 'Step :n of 2',
+  'Ingia kwa namba yako': 'Sign in with your number',
+  'Namba ambayo duka lako lilikusajili.': 'The number your shop registered for you.',
 };
