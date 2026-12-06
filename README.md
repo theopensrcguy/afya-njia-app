@@ -865,6 +865,18 @@ First fixes from the phone after v0.57.
 - Debt reminder SMS are switched on from the web's Madeni page, and the app needs no change for them.
 - Applied with `patch.py`, which changes only the few lines involved, so v0.57.1–v0.57.3 stay as they are. Checked with the Dart analyzer here.
 
+### v0.59: Afya ya mfumo redone, Afya ya maduka, Afya ya duka
+- **`features/health/`:** `ScoreRing`, `Sparkline`, `SimpleBars`, `ReasonList`, `ExplainBox` and `TrendTile`; `shopHealthBody()` is shared by the Saola drill-down and the owner's screen.
+- **Saola → Afya ya mfumo:**
+  - the score ring with what needs a look;
+  - four trend tiles (requests, errors, SMS with the balance as "TZS 29,169", and server disk **used**);
+  - 7 days of errors, and the daily-jobs grid;
+  - errors with the explanation (why, what to do) and the shops they hit.
+- **Saola → Afya ya maduka** (a new card on the Saola home): summary tiles, active and selling shops over 30 days, new shops per week, quiet shops, and every shop worst first with search. Tapping a shop opens its drill-down.
+- **Owner → Zaidi → Afya ya duka:** score and reasons, phones, offline, 14 days, staff, errors explained, and **Nani alifanya nini** (choose a day, filter by kind).
+- **Every request sends `X-Offline-Pending`:** the number of sales still queued on the phone.
+- Version `0.59.0+20` (`appVersion` 0.59.0). Needs server v0.59.
+
 ### v0.58.2: the checkout's top 3 ways of paying
 - **Why:** the payment part took about 42% of the screen and the basket showed 1½ medicines. Now it's about 20%, and the basket shows about 4.
 - **Total:** `Jumla` and the total sit on one slim line, with the discount shown small under the total.

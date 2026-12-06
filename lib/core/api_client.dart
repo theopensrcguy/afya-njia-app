@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 
 import '../config.dart';
 import 'app_release.dart';
+import 'offline_sales.dart';
 import 'i18n.dart';
 
 /// Every failure the screens need to show, in one shape.
@@ -90,6 +91,8 @@ class ApiClient {
         'X-Lang': lang.code,
         // v0.58: which version this is (Saola sees it; a too-old app is asked to update).
         'X-App-Version': appVersion,
+        // v0.59: sales this phone still holds without network (Afya ya duka / ya maduka show it).
+        'X-Offline-Pending': '${OfflineSales.instance.queue.length}',
         if (token != null) 'Authorization': 'Bearer $token',
       };
 

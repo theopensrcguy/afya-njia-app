@@ -8,6 +8,7 @@ import '../../../core/session.dart';
 import '../../../core/smooth.dart';
 import '../../saola/saola_desk.dart';
 import '../../saola/saola_health.dart';
+import '../../saola/saola_shop_health.dart';
 import '../../saola/saola_parts.dart';
 import '../../saola/saola_shops.dart';
 
@@ -148,6 +149,29 @@ class _SaolaHomeState extends State<SaolaHome> {
             _today(tr('Mauzo leo'), asInt(v['sales_today'])),
           ]),
         ]),
+      ),
+      const SizedBox(height: 14),
+      // v0.59 Afya ya maduka: every shop's system, worst first.
+      Pressable(
+        onTap: () => _go(SaolaShopsHealthScreen(session: s)),
+        child: sCard(
+          child: Row(children: [
+            Container(
+              width: 42,
+              height: 42,
+              decoration: BoxDecoration(color: const Color(0xFFE3EFEA), borderRadius: BorderRadius.circular(14)),
+              child: const Icon(Icons.storefront_rounded, color: sDeep),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(tr('Afya ya maduka'), style: const TextStyle(fontWeight: FontWeight.w800, color: sInk)),
+                Text(tr('Simu, matoleo, bila mtandao, hitilafu kwa kila duka'), style: const TextStyle(fontSize: 12, color: sMuted)),
+              ]),
+            ),
+            const Icon(Icons.chevron_right_rounded, color: sMuted),
+          ]),
+        ),
       ),
       const SizedBox(height: 14),
       // Afya ya mfumo: is the system itself fine? (v0.58: tap for what exactly.)

@@ -34,6 +34,7 @@ import '../staff/staff_profile.dart';
 import '../stock/stock_screen.dart';
 import '../stock/stock_count_screen.dart';
 import '../../core/smooth.dart';
+import '../health/shop_health_screen.dart';
 import '../insights/expenses_insight_screen.dart';
 import '../insights/finance_screen.dart';
 import '../insights/forecast_screen.dart';
@@ -409,6 +410,9 @@ class _HomeScreenState extends State<HomeScreen> {
                 item(Icons.badge_outlined, tr('Taarifa zangu'), tr('Duka limehifadhi nini kukuhusu, na nani ameangalia'), () => go(MyProfileScreen(session: s))),
               if (_can(Perm.manageDevices))
                 item(Icons.phonelink_lock, tr('Vifaa'), tr('Simu na kompyuta zinazoruhusiwa'), () => go(DevicesScreen(session: s))),
+              // v0.59 the shop's own system: phones, staff, offline, who did what
+              if (u.isOwner)
+                item(Icons.monitor_heart_outlined, tr('Afya ya duka'), tr('Simu, wafanyakazi, bila mtandao, nani alifanya nini'), () => go(ShopHealthScreen(session: s))),
               item(Icons.support_agent_rounded, tr('Msaada'), tr('Uliza Saola, ona majibu'), () => go(SupportScreen(session: s))),
               item(Icons.tune_rounded, tr('Mipangilio'), u.isOwner || _can(Perm.manageSettings) ? tr('Risiti na nembo, aina, vipimo, bima') : tr('Ruhusa zangu, kipya'),
                   () => go(SettingsScreen(session: s, openScreen: _openFromSettings))),
@@ -998,6 +1002,9 @@ class _HomeScreenState extends State<HomeScreen> {
             () => _open(StaffPermissionsScreen(session: widget.session))),
       if (_can(Perm.manageDevices))
         _MoreItem('shop', Icons.phonelink_lock, tr('Vifaa'), tr('Simu na kompyuta zinazoruhusiwa'), () => _open(DevicesScreen(session: widget.session))),
+      if (u.isOwner)
+        _MoreItem('shop', Icons.monitor_heart_outlined, tr('Afya ya duka'), tr('Simu, wafanyakazi, bila mtandao, nani alifanya nini'),
+            () => _open(ShopHealthScreen(session: widget.session))),
       _MoreItem('shop', Icons.support_agent_rounded, tr('Msaada'), tr('Uliza Saola, ona majibu'), () => _open(SupportScreen(session: widget.session))),
       // v0.48.2: how to use the app, step by step.
       _MoreItem('shop', Icons.menu_book_rounded, tr('Mwongozo'), tr('Jinsi ya kutumia app'), () => _open(SupportScreen(session: widget.session, initialTab: 1))),
