@@ -39,6 +39,7 @@ class StockInsightCard extends StatefulWidget {
 class _StockInsightCardState extends State<StockInsightCard> {
   Map<String, dynamic>? _data;
   String? _error;
+  bool _noNetwork = false;
   String? _focus; // a state key
   String _period = UiMemory.get('home.movers', 'wiki');
 
@@ -50,6 +51,17 @@ class _StockInsightCardState extends State<StockInsightCard> {
     final c = ApiCache.peek(_api, 'stock/insight');
     if (c is Map<String, dynamic>) _data = c;
     _load();
+    apiOnline.addListener(_back);
+  }
+
+  @override
+  void dispose() {
+    apiOnline.removeListener(_back);
+    super.dispose();
+  }
+
+  void _back() {
+    if (apiOnline.value && _noNetwork && mounted) _load();
   }
 
   @override
@@ -65,12 +77,13 @@ class _StockInsightCardState extends State<StockInsightCard> {
       setState(() {
         _data = d;
         _error = null;
+        _noNetwork = false;
         // The week empty (a Monday morning)? Open on the month.
         final movers = (d['movers'] as Map?) ?? const {};
         if (UiMemory.get<String?>('home.movers', null) == null && ((movers['wiki'] as List?) ?? const []).isEmpty) _period = 'mwezi';
       });
     } on ApiException catch (e) {
-      if (mounted) setState(() => _error = e.message);
+      if (mounted) setState(() => (_error = e.message, _noNetwork = e.code == 'offline' || e.code == 'timeout'));
     }
   }
 
@@ -83,6 +96,8 @@ class _StockInsightCardState extends State<StockInsightCard> {
   @override
   Widget build(BuildContext context) {
     final d = _data;
+    // v0.59.15: no network and nothing saved: hide (the offline bar says it once).
+    if (d == null && _noNetwork) return const SizedBox.shrink();
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       const Padding(
         padding: EdgeInsets.fromLTRB(4, 4, 4, 10),

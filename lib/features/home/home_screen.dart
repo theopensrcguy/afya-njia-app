@@ -50,6 +50,7 @@ import 'widgets/saola_home.dart';
 import 'widgets/stock_insight_card.dart';
 import '../../core/i18n.dart';
 import '../../core/offline_banner.dart';
+import '../../core/person_avatar.dart';
 import '../../core/offline_sales.dart';
 import '../sales/offline_issues.dart';
 
@@ -80,6 +81,7 @@ class _HomeScreenState extends State<HomeScreen> {
   bool _hidden = true;
   bool _loading = true;
   String? _error;
+  bool _noNetwork = false;
   int _tick = 0; // goes up on every refresh, so the chart reloads too
 
   ApiClient get _api => widget.session.api;
@@ -96,6 +98,7 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
+    apiOnline.addListener(_back);
     // Never arrive with a keyboard left over from signing in.
     SystemChannels.textInput.invokeMethod('TextInput.hide');
     WidgetsBinding.instance.addPostFrameCallback((_) async {
@@ -103,6 +106,17 @@ class _HomeScreenState extends State<HomeScreen> {
       if (mounted && saved != null) setState(() => _hidden = saved == '1');
       _load();
     });
+  }
+
+  @override
+  void dispose() {
+    apiOnline.removeListener(_back);
+    super.dispose();
+  }
+
+  /// v0.59.15: the network is back after a "no network" load: load again by itself.
+  void _back() {
+    if (apiOnline.value && _noNetwork && mounted) _load();
   }
 
   /// v0.56: keep the shop's products on the phone for selling with no network,
@@ -113,17 +127,25 @@ class _HomeScreenState extends State<HomeScreen> {
     final o = OfflineSales.instance;
     await o.open(u.pharmacyId);
     o.startAutoSync(_api, () => widget.session.user?.id ?? 0);
-    await o.sync(_api, u.id);
-    await o.refreshCatalogue(_api);
+    try {
+      await o.sync(_api, u.id);
+      await o.refreshCatalogue(_api);
+    } catch (_) {
+      // No network: the saved list is open, selling offline works; the timer sends later.
+    }
   }
 
   Future<void> _load() async {
-    setState(() => _error = null);
+    setState(() => (_error = null, _noNetwork = false));
     try {
       // Both requests at once: the screen waits for the slower one, not for both in a row.
       // Permissions may have changed since last time (granted, revoked, expired).
-      await widget.session.refreshMe();
+      // v0.59.15: open the products kept on the phone FIRST, from the phone itself.
+      // It used to wait for refreshMe(), so a phone started in airplane mode (no
+      // network at all) never opened them, and the till refused to sell offline.
+      // Weak network worked only because refreshMe() got through eventually.
       unawaited(_offline());
+      await widget.session.refreshMe();
       // Saola's workspace is not a shop: no sales or shift to load (SaolaHome loads its own).
       if (_saola) {
         if (mounted) setState(() => _tick++);
@@ -144,7 +166,7 @@ class _HomeScreenState extends State<HomeScreen> {
         _tick++;
       });
     } on ApiException catch (e) {
-      if (mounted) setState(() => _error = e.message);
+      if (mounted) setState(() => (_error = e.message, _noNetwork = e.code == 'offline' || e.code == 'timeout'));
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -198,7 +220,8 @@ class _HomeScreenState extends State<HomeScreen> {
                   children: [
                     _header(),
                     const SizedBox(height: 14),
-                    if (_error != null) _errorBox(),
+                    // v0.59.15: "no network" is said once, by the offline bar below.
+                    if (_error != null && !_noNetwork) _errorBox(),
                     ?_billingBanner(),
                     if (!_saola) HomeNotes(session: widget.session, refreshTick: _tick, openScreen: _openFromSettings),
                     if (_saola)
@@ -275,8 +298,6 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  String get _initials => widget.session.user!.name.trim().split(RegExp(r'\s+')).where((w) => w.isNotEmpty).take(2).map((w) => w[0].toUpperCase()).join();
-
   /// As on the canvas: the avatar (tap: your account), a small greeting, the
   /// name at 17, search and the bell. The shop pill sits beside the period
   /// switch for the owner, alone under the header for everyone else.
@@ -290,12 +311,7 @@ class _HomeScreenState extends State<HomeScreen> {
           excludeSemantics: true,
           child: Pressable(
             onTap: _account,
-            child: Container(
-              width: 44,
-              height: 44,
-              decoration: const BoxDecoration(color: Color(0xFFCDEFE0), shape: BoxShape.circle),
-              child: Center(child: Text(_initials.isEmpty ? '·' : _initials, style: const TextStyle(color: Color(0xFF0E5A44), fontWeight: FontWeight.w800, fontSize: 15))),
-            ),
+            child: PersonAvatar(name: user.name, url: user.photoUrl, size: 44),
           ),
         ),
         const SizedBox(width: 12),
@@ -384,11 +400,31 @@ class _HomeScreenState extends State<HomeScreen> {
             padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               Row(children: [
-                Container(
-                  width: 60,
-                  height: 60,
-                  decoration: const BoxDecoration(color: Color(0xFFCDEFE0), shape: BoxShape.circle),
-                  child: Center(child: Text(_initials, style: const TextStyle(color: Color(0xFF0E5A44), fontWeight: FontWeight.w800, fontSize: 20))),
+                // v0.59.15 tap your circle: set, change or remove your own photo
+                Semantics(
+                  button: true,
+                  label: tr('Picha yako'),
+                  child: GestureDetector(
+                    onTap: () async {
+                      final changed = await editMyPhoto(sheet, api: s.api, name: u.name, current: u.photoUrl);
+                      if (!changed) return;
+                      await s.refreshMe();
+                      if (sheet.mounted) Navigator.of(sheet).pop();
+                      if (mounted) setState(() {});
+                    },
+                    child: Stack(clipBehavior: Clip.none, children: [
+                      PersonAvatar(name: u.name, url: u.photoUrl, size: 60),
+                      Positioned(
+                        right: -2,
+                        bottom: -2,
+                        child: Container(
+                          padding: const EdgeInsets.all(5),
+                          decoration: BoxDecoration(color: const Color(0xFF0E3B31), shape: BoxShape.circle, border: Border.all(color: Colors.white, width: 2)),
+                          child: const Icon(Icons.photo_camera_rounded, size: 13, color: Colors.white),
+                        ),
+                      ),
+                    ]),
+                  ),
                 ),
                 const SizedBox(width: 14),
                 Expanded(

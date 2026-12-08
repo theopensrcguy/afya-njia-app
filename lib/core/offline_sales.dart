@@ -257,7 +257,13 @@ class OfflineSales extends ChangeNotifier {
     _timer?.cancel();
     _timer = Timer.periodic(const Duration(seconds: 30), (_) {
       final u = currentUser();
-      if (u != 0 && pendingFor(u) > 0) unawaited(sync(api, u));
+      if (u != 0 && pendingFor(u) > 0) {
+        unawaited(sync(api, u));
+      } else if (!apiOnline.value && u != 0) {
+        // v0.59.15: nothing to send, but the phone is offline: a light check, so the
+        // screens waiting for the network (home cards) notice it's back by themselves.
+        unawaited(api.get('me').then((_) {}, onError: (_) {}));
+      }
     });
   }
 }

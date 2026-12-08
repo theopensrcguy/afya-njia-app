@@ -2941,4 +2941,12 @@ const en = <String, String>{
   'Hatua :n kati ya 2': 'Step :n of 2',
   'Ingia kwa namba yako': 'Sign in with your number',
   'Namba ambayo duka lako lilikusajili.': 'The number your shop registered for you.',
+  'Orodha yote': 'All entries',
+  'Kikomo cha deni (si lazima)': 'Credit limit (optional)',
+  'mfano Duka la Dawa Upendo': 'e.g. Upendo Pharmacy',
+  'mfano PC/RP/0457/2025': 'e.g. PC/RP/0457/2025',
+  'Picha yako': 'Your photo',
+  'Weka picha yako': 'Add your photo',
+  'Si lazima. Inaonekana kwa wenzako dukani na kwenye simu ya kaunta.': 'Optional. Your colleagues see it, and so does the counter phone.',
+  'Ondoa picha ya :name? Ataweza kuweka nyingine mwenyewe.': 'Remove :name\'s photo? They can add another themselves.',
 };

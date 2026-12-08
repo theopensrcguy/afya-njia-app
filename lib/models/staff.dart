@@ -1,9 +1,12 @@
 /// A person who can sign in on the counter phone: the owner or a helper.
 class Staff {
-  const Staff({required this.id, required this.name, required this.role, this.permissions = const [], this.mustChangePin = false, this.locale, this.otherShops = 0, this.subscription, this.canPayOnline = false, this.shopName, this.isSaolaWorkspace = false, this.isSaolaAdmin = false, this.insurers = const [], this.receipt, this.paymentModes = const [], this.pharmacyId});
+  const Staff({required this.id, required this.name, required this.role, this.permissions = const [], this.mustChangePin = false, this.locale, this.otherShops = 0, this.subscription, this.canPayOnline = false, this.shopName, this.isSaolaWorkspace = false, this.isSaolaAdmin = false, this.insurers = const [], this.receipt, this.paymentModes = const [], this.pharmacyId, this.photoUrl});
 
   final int id;
   final String name;
+
+  /// v0.59.15 the person's own photo (null: their initials are shown).
+  final String? photoUrl;
   final String role; // 'owner' | 'helper'
 
   /// What this person may do right now (see core/permissions.dart). The
@@ -70,6 +73,7 @@ class Staff {
         canPayOnline: json['can_pay_online'] == true,
         shopName: json['shop_name'] as String?,
         pharmacyId: (json['pharmacy_id'] as num?)?.toInt(),
+        photoUrl: json['photo_url'] as String?,
         isSaolaWorkspace: json['is_saola_workspace'] == true,
         isSaolaAdmin: json['is_saola_admin'] == true,
         insurers: ((json['insurers'] as List?) ?? const []).map((e) => '$e').toList(),
@@ -78,5 +82,5 @@ class Staff {
       );
 
   Map<String, dynamic> toJson() =>
-      {'id': id, 'name': name, 'role': role, 'permissions': permissions, 'must_change_pin': mustChangePin, 'locale': locale, 'other_shops': otherShops, 'subscription': subscription, 'can_pay_online': canPayOnline, 'shop_name': shopName, 'is_saola_workspace': isSaolaWorkspace, 'is_saola_admin': isSaolaAdmin, 'insurers': insurers, 'receipt': receipt, 'payment_modes': paymentModes, 'pharmacy_id': pharmacyId};
+      {'id': id, 'name': name, 'role': role, 'permissions': permissions, 'must_change_pin': mustChangePin, 'locale': locale, 'other_shops': otherShops, 'subscription': subscription, 'can_pay_online': canPayOnline, 'shop_name': shopName, 'is_saola_workspace': isSaolaWorkspace, 'is_saola_admin': isSaolaAdmin, 'insurers': insurers, 'receipt': receipt, 'payment_modes': paymentModes, 'pharmacy_id': pharmacyId, 'photo_url': photoUrl};
 }

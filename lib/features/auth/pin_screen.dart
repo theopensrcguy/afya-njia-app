@@ -6,6 +6,7 @@ import '../../core/api_client.dart';
 import '../../core/brand.dart';
 import '../../core/session.dart';
 import '../../models/staff.dart';
+import '../../core/person_avatar.dart';
 import 'forgot_pin_screen.dart';
 import 'sign_in_mark.dart';
 import '../../core/i18n.dart';
@@ -492,8 +493,6 @@ class _PinScreenState extends State<PinScreen> {
     final on = _selected?.id == st.id;
     final palette = [(const Color(0xFFDDF3EA), const Color(0xFF156B55)), (const Color(0xFFFDF1DC), const Color(0xFF8A5300)), (const Color(0xFFEEEDFE), const Color(0xFF3C3489)), (const Color(0xFFE6F1FB), const Color(0xFF185FA5))];
     final (bg, fg) = palette[st.id % palette.length];
-    final parts = st.name.trim().split(RegExp(r'\s+'));
-    final initials = ((parts.first.isEmpty ? '?' : parts.first[0]) + (parts.length > 1 && parts.last.isNotEmpty ? parts.last[0] : '')).toUpperCase();
     return Semantics(
       button: true,
       selected: on,
@@ -516,13 +515,7 @@ class _PinScreenState extends State<PinScreen> {
             border: Border.all(color: on ? brandGreen : Colors.transparent, width: 1.8),
           ),
           child: Column(children: [
-            Container(
-              width: 38,
-              height: 38,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(color: bg, shape: BoxShape.circle),
-              child: Text(initials, style: TextStyle(color: fg, fontWeight: FontWeight.w800, fontSize: 13)),
-            ),
+            PersonAvatar(name: st.name, url: st.photoUrl, size: 38, background: bg, foreground: fg),
             const SizedBox(height: 6),
             Text(st.name.split(' ').first, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: inkColor)),
           ]),
@@ -1250,18 +1243,16 @@ class _PinScreenState extends State<PinScreen> {
     );
   }
 
-  /// Round initials: quicker to spot than a list of names.
-  Widget _avatar(Staff s, {required double size, required bool selected}) {
-    final parts = s.name.trim().split(RegExp(r'\s+'));
-    final initials = (parts.first.isEmpty ? '?' : parts.first[0]) + (parts.length > 1 && parts.last.isNotEmpty ? parts.last[0] : '');
-    return Container(
-      width: size,
-      height: size,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(shape: BoxShape.circle, color: selected ? _mint : Colors.white.withValues(alpha: .14)),
-      child: Text(initials.toUpperCase(), style: TextStyle(fontSize: size * 0.34, fontWeight: FontWeight.w800, color: selected ? _deep : Colors.white)),
-    );
-  }
+  /// Round photo or initials (v0.59.15: the person's own photo when they've set one).
+  Widget _avatar(Staff s, {required double size, required bool selected}) => PersonAvatar(
+        name: s.name,
+        url: s.photoUrl,
+        size: size,
+        background: selected ? _mint : Colors.white.withValues(alpha: .14),
+        foreground: selected ? _deep : Colors.white,
+        border: selected && s.photoUrl != null ? Border.all(color: _mint, width: 2.5) : null,
+      );
+
 }
 
 /// The header behind a new phone's sign-in (B): rows of boxes on shelves,

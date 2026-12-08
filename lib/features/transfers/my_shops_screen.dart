@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/api_client.dart';
 import '../../core/brand.dart';
+import '../../core/form_style.dart';
 import '../../core/i18n.dart';
 import '../../core/loader.dart';
 import '../../core/session.dart';
@@ -66,7 +67,7 @@ class _MyShopsScreenState extends State<MyShopsScreen> {
   }
 
   Future<void> _askNew() async {
-    final sent = await showDialog<bool>(context: context, builder: (_) => _NewShopDialog(api: _api));
+    final sent = await FormSheet.open<bool>(context, _NewShopDialog(api: _api));
     if (sent == true && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('Ombi limetumwa kwa Saola.'))));
       _load();
@@ -298,23 +299,23 @@ class _NewShopDialogState extends State<_NewShopDialog> {
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
-      title: const T('Omba duka jipya'),
-      content: SingleChildScrollView(
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          const T('Saola watahakiki leseni, kisha watalifungua kwenye namba yako na PIN yako, na majaribio ya bure. Utapata SMS.',
-              style: TextStyle(fontSize: 13, color: mutedText)),
-          TextField(controller: _name, textCapitalization: TextCapitalization.words, decoration: InputDecoration(labelText: tr('Jina la duka'))),
-          TextField(controller: _location, decoration: InputDecoration(labelText: tr('Mahali (mfano Sinza, Dar es Salaam)'))),
-          const SizedBox(height: 6),
-          LicencePicker(api: widget.api, number: _licence, onToken: (t) => _licenceToken = t),
-          TextField(controller: _note, maxLines: 2, decoration: InputDecoration(labelText: tr('Ujumbe kwa Saola (si lazima)'))),
-          if (_error != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(_error!, style: const TextStyle(color: dangerRed))),
-        ]),
-      ),
-      actions: [
-        TextButton(onPressed: () => Navigator.of(context).pop(false), child: const T('Ghairi')),
-        FilledButton(onPressed: _busy ? null : _send, child: const T('Tuma ombi')),
+    // v0.59.15: a full-width sheet in the shared form look; the dialog's floating
+    // labels overlapped the boxes on a phone.
+    return FormSheet(
+      title: tr('Omba duka jipya'),
+      note: tr('Saola watahakiki leseni, kisha watalifungua kwenye namba yako na PIN yako, na majaribio ya bure. Utapata SMS.'),
+      action: tr('Tuma ombi'),
+      onAction: _send,
+      busy: _busy,
+      error: _error,
+      children: [
+        formLabel(tr('Jina la duka')),
+        TextField(controller: _name, textCapitalization: TextCapitalization.words, textInputAction: TextInputAction.next, decoration: formBox(tr('mfano Duka la Dawa Upendo'))),
+        formLabel(tr('Mahali')),
+        TextField(controller: _location, textCapitalization: TextCapitalization.words, textInputAction: TextInputAction.next, decoration: formBox(tr('mfano Sinza, Dar es Salaam'))),
+        LicencePicker(api: widget.api, number: _licence, onToken: (t) => _licenceToken = t),
+        formLabel(tr('Ujumbe kwa Saola (si lazima)')),
+        TextField(controller: _note, maxLines: 2, decoration: formBox(null)),
       ],
     );
   }

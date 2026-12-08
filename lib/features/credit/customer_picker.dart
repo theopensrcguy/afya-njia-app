@@ -5,6 +5,7 @@ import '../../core/api_client.dart';
 import '../../core/brand.dart';
 import '../../core/i18n.dart';
 import '../../core/money.dart';
+import '../../core/form_style.dart';
 import '../../core/phone_field.dart';
 import '../customers/customer_consent.dart';
 
@@ -35,10 +36,7 @@ String customerLine(Map<String, dynamic> c) {
 
 /// The new-customer form; returns the created customer (or null).
 Future<Map<String, dynamic>?> addCustomer(BuildContext context, {required ApiClient api, required bool canApprove, String name = ''}) {
-  return showDialog<Map<String, dynamic>>(
-    context: context,
-    builder: (_) => _NewCustomerDialog(api: api, canApprove: canApprove, name: name),
-  );
+  return FormSheet.open<Map<String, dynamic>>(context, _NewCustomerDialog(api: api, canApprove: canApprove, name: name));
 }
 
 class _CustomerPicker extends StatefulWidget {
@@ -198,31 +196,39 @@ class _NewCustomerDialogState extends State<_NewCustomerDialog> {
     }
   }
 
+  // v0.59.15: a full-width sheet in the shared form look (it was a narrow dialog
+  // where the phone's label and its error were cut off).
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
-      title: const T('Mteja mpya'),
-      content: SingleChildScrollView(
-        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          if (!widget.canApprove)
-            const Padding(
-              padding: EdgeInsets.only(bottom: 8),
-              child: T('Kila deni lako litasubiri idhini ya mmiliki.', style: TextStyle(color: mutedText)),
-            ),
-          TextField(controller: _name, textCapitalization: TextCapitalization.words, decoration: InputDecoration(labelText: tr('Jina'))),
-          PhoneField(controller: _phone, label: tr('Simu (si lazima)')),
-          if (widget.canApprove)
-            TextField(
-              controller: _limit,
-              keyboardType: TextInputType.number,
-              decoration: InputDecoration(labelText: tr('Kikomo cha deni (TSh, si lazima)'), hintText: tr('hakuna kikomo')),
-            ),
-          if (_error != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(_error!, style: const TextStyle(color: dangerRed))),
-        ]),
-      ),
-      actions: [
-        TextButton(onPressed: () => Navigator.of(context).pop(), child: const T('Ghairi')),
-        FilledButton(onPressed: _saving ? null : _save, child: const T('Hifadhi')),
+    return FormSheet(
+      title: tr('Mteja mpya'),
+      note: widget.canApprove ? null : tr('Kila deni lako litasubiri idhini ya mmiliki.'),
+      action: tr('Hifadhi'),
+      onAction: _save,
+      busy: _saving,
+      error: _error,
+      children: [
+        formLabel(tr('Jina')),
+        TextField(
+          controller: _name,
+          autofocus: _name.text.isEmpty,
+          textCapitalization: TextCapitalization.words,
+          textInputAction: TextInputAction.next,
+          decoration: formBox(tr('Jina la mteja')),
+        ),
+        PhoneField(controller: _phone, label: tr('Simu (si lazima)')),
+        if (widget.canApprove) ...[
+          formLabel(tr('Kikomo cha deni (si lazima)')),
+          TextField(
+            controller: _limit,
+            keyboardType: TextInputType.number,
+            decoration: formBox(tr('hakuna kikomo')).copyWith(prefixText: 'TSh  '),
+          ),
+          const Padding(
+            padding: EdgeInsets.fromLTRB(4, 6, 0, 0),
+            child: T('Kiasi cha juu anachoweza kudaiwa kwa wakati mmoja. Acha wazi kwa bila kikomo.', style: TextStyle(color: mutedText, fontSize: 12)),
+          ),
+        ],
       ],
     );
   }

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'i18n.dart';
 import 'phone_field.dart';
 
 /// The form look agreed with Sajili mteja (v0.47): a small label above, a
@@ -56,3 +57,80 @@ Widget formSection({required IconData icon, required String title, String? note,
         ...children,
       ]),
     );
+
+/// v0.59.15: a short form as a sheet from the bottom, in the look above: a
+/// title, an optional note, the fields, the error, then Ghairi and the action
+/// side by side. Full width, so labels and messages are never cut off as they
+/// were in the small dialogs (Mteja mpya, Omba duka jipya).
+class FormSheet extends StatelessWidget {
+  const FormSheet({
+    super.key,
+    required this.title,
+    this.note,
+    required this.children,
+    required this.action,
+    required this.onAction,
+    this.busy = false,
+    this.error,
+  });
+
+  final String title;
+  final String? note;
+  final List<Widget> children;
+  final String action;
+  final VoidCallback? onAction;
+  final bool busy;
+  final String? error;
+
+  /// Opens [sheet] the same way everywhere: draggable handle, soft grey, rounded top.
+  static Future<R?> open<R>(BuildContext context, Widget sheet) => showModalBottomSheet<R>(
+        context: context,
+        isScrollControlled: true,
+        showDragHandle: true,
+        backgroundColor: const Color(0xFFF5F8F7),
+        shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(26))),
+        builder: (_) => sheet,
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      child: SafeArea(
+        top: false,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+            Text(title, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: Color(0xFF14211D))),
+            if (note != null) Padding(padding: const EdgeInsets.only(top: 6), child: Text(note!, style: const TextStyle(fontSize: 13, color: _muted, height: 1.35))),
+            ...children,
+            if (error != null)
+              Padding(padding: const EdgeInsets.only(top: 12), child: Text(error!, style: const TextStyle(color: Color(0xFFC0392B), fontSize: 13))),
+            const SizedBox(height: 18),
+            Row(children: [
+              Expanded(
+                child: OutlinedButton(
+                  style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(50), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
+                  onPressed: () => Navigator.of(context).pop(),
+                  child: const T('Ghairi'),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                flex: 2,
+                child: FilledButton(
+                  style: FilledButton.styleFrom(
+                      backgroundColor: _deep, minimumSize: const Size.fromHeight(50), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
+                  onPressed: busy ? null : onAction,
+                  child: busy
+                      ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2.2, color: Colors.white))
+                      : Text(action, style: const TextStyle(fontWeight: FontWeight.w700)),
+                ),
+              ),
+            ]),
+          ]),
+        ),
+      ),
+    );
+  }
+}

@@ -37,7 +37,14 @@ class _ExpensesInsightScreenState extends State<ExpensesInsightScreen> {
     (Color(0xFFD0533C), kBadSoft),
   ];
 
+  /// v0.59.15: straight to the form. It used to open the list of entries, which had
+  /// its own "Ongeza matumizi" button: two taps for one thing.
   Future<void> _add() async {
+    if (await openAddExpense(context, widget.session.api) && mounted) setState(() => _tick++);
+  }
+
+  /// Every entry, to correct or void one (what the add button used to open).
+  Future<void> _list() async {
     await Navigator.of(context).push(MaterialPageRoute(builder: (_) => MatumiziScreen(session: widget.session)));
     if (mounted) setState(() => _tick++);
   }
@@ -48,7 +55,18 @@ class _ExpensesInsightScreenState extends State<ExpensesInsightScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: kBg,
-      appBar: AppBar(backgroundColor: kBg, surfaceTintColor: Colors.transparent, title: const T('Matumizi', style: TextStyle(fontWeight: FontWeight.w700))),
+      appBar: AppBar(
+        backgroundColor: kBg,
+        surfaceTintColor: Colors.transparent,
+        title: const T('Matumizi', style: TextStyle(fontWeight: FontWeight.w700)),
+        actions: [
+          TextButton.icon(
+            onPressed: _list,
+            icon: const Icon(Icons.receipt_long_outlined, size: 18),
+            label: const T('Orodha yote'),
+          ),
+        ],
+      ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: _add,
         backgroundColor: kPrimary,

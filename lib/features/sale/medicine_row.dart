@@ -130,7 +130,19 @@ class _MedicineRowState extends State<MedicineRow> {
           AnimatedSize(
             duration: const Duration(milliseconds: 200),
             alignment: Alignment.topCenter,
-            child: open ? _chips(m, d, edit) : _summary(m, d, edit),
+            // v0.59.15: like the web till, a tap on empty space inside the open
+            // directions folds them (Sawa). Chips, fields and buttons keep their own
+            // taps: the innermost tap wins, so only the gaps reach this one.
+            child: open
+                ? GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () {
+                      FocusManager.instance.primaryFocus?.unfocus();
+                      cart.openDirections(null);
+                    },
+                    child: _chips(m, d, edit),
+                  )
+                : _summary(m, d, edit),
           ),
         // Never hidden, not even with Maelekezo off.
         if (p.needsRx) _rxBox(m, edit),

@@ -181,6 +181,25 @@ class _MatumiziScreenState extends State<MatumiziScreen> {
   }
 }
 
+/// v0.59.15: the add form straight away, from anywhere (the Matumizi insight's
+/// "Ongeza matumizi" used to open this list screen, which had its own add button).
+/// True when something was saved.
+Future<bool> openAddExpense(BuildContext context, ApiClient api) async {
+  List<Map<String, dynamic>> cats;
+  try {
+    cats = ((await api.get('expense-categories')) as List).cast<Map<String, dynamic>>();
+  } on ApiException catch (e) {
+    if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message), backgroundColor: dangerRed));
+    return false;
+  }
+  if (!context.mounted) return false;
+  final saved = await Navigator.of(context).push<bool>(MaterialPageRoute(builder: (_) => _AddExpenseScreen(api: api, categories: cats)));
+  if (saved == true && context.mounted) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: T('Matumizi yamehifadhiwa.')));
+  }
+  return saved == true;
+}
+
 class _AddExpenseScreen extends StatefulWidget {
   const _AddExpenseScreen({required this.api, required this.categories});
 

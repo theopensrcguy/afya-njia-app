@@ -103,9 +103,13 @@ class _PhoneFieldState extends State<PhoneField> {
     widget.controller.addListener(_outside);
   }
 
+  /// Draws the box's focus ring when the screen gives no FocusNode of its own.
+  final FocusNode _ownFocus = FocusNode();
+
   @override
   void dispose() {
     widget.controller.removeListener(_outside);
+    _ownFocus.dispose();
     _local.dispose();
     super.dispose();
   }
@@ -141,55 +145,46 @@ class _PhoneFieldState extends State<PhoneField> {
   @override
   Widget build(BuildContext context) {
     if (widget.bare) return _buildBare();
-    // An example number, not "XXX XXX XXX": shows the format and that the leading 0 isn't needed.
-    final example = '${_country.first[_country.first.length - 1]}12345678901'.substring(0, _country.digits);
-    final hint = widget.hint ?? _group(example);
-    return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Padding(
-        padding: const EdgeInsets.only(top: 4),
-        child: DropdownButton<PhoneCountry>(
-          value: _country,
-          underline: const SizedBox.shrink(),
-          style: widget.style?.copyWith(fontSize: (widget.style?.fontSize ?? 16) * 0.9),
-          items: [
-            for (final c in phoneCountries)
-              DropdownMenuItem(value: c, child: Text('${c.flag} +${c.code}')),
-          ],
-          onChanged: (c) {
-            if (c == null) return;
-            setState(() {
-              _country = c;
-              final d = _local.text.replaceAll(' ', '');
-              _local.text = _group(d.length > c.digits ? d.substring(0, c.digits) : d);
-            });
-            _changed();
-          },
+    // v0.59.15: one box like the sign-in screen's: [🇹🇿 +255 ▾ | 712 345 678], the
+    // label above it and the hint or problem under it on up to two lines. It used
+    // to be a loose dropdown beside a narrow field, so in dialogs the label and the
+    // error ("Namba ya Tanzani…") were cut off.
+    final bad = _problem != null;
+    final focus = widget.focusNode;
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+      if (widget.label != null)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(2, 12, 0, 6),
+          child: Text(widget.label!, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: Color(0xFF5B6F69))),
         ),
+      ListenableBuilder(
+        listenable: focus ?? _ownFocus,
+        builder: (context, _) {
+          final on = (focus ?? _ownFocus).hasFocus;
+          return AnimatedContainer(
+            duration: const Duration(milliseconds: 150),
+            clipBehavior: Clip.antiAlias,
+            decoration: BoxDecoration(
+              color: widget.fillColor ?? Colors.white,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                color: bad ? const Color(0xFFC0392B) : (on ? const Color(0xFF0E3B31) : const Color(0xFFC9D6D1)),
+                width: on || bad ? 1.6 : 1,
+              ),
+            ),
+            child: _buildBare(),
+          );
+        },
       ),
-      const SizedBox(width: 8),
-      Expanded(
-        child: TextField(
-          controller: _local,
-          focusNode: widget.focusNode,
-          autofocus: widget.autofocus,
-          keyboardType: TextInputType.phone,
-          textInputAction: widget.textInputAction,
-          style: widget.style,
-          autofillHints: const [AutofillHints.telephoneNumberNational],
-          inputFormatters: [_PhoneDigits(this)],
-          onChanged: (_) => _changed(),
-          onSubmitted: widget.onSubmitted == null ? null : (_) => widget.onSubmitted!(_full),
-          decoration: InputDecoration(
-            labelText: widget.label,
-            hintText: hint,
-            helperText: widget.helper,
-            errorText: _problem,
-            prefixIcon: widget.icon == null ? null : Icon(widget.icon),
-            filled: widget.fillColor != null,
-            fillColor: widget.fillColor,
+      if (_problem != null || widget.helper != null)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 6, 0, 0),
+          child: Text(
+            _problem ?? widget.helper!,
+            maxLines: 2,
+            style: TextStyle(fontSize: 12, color: bad ? const Color(0xFFC0392B) : const Color(0xFF5B6F69)),
           ),
         ),
-      ),
     ]);
   }
 
@@ -228,7 +223,7 @@ class _PhoneFieldState extends State<PhoneField> {
           child: Center(
             child: TextField(
               controller: _local,
-              focusNode: widget.focusNode,
+              focusNode: widget.focusNode ?? _ownFocus,
               autofocus: widget.autofocus,
               keyboardType: TextInputType.phone,
               textInputAction: widget.textInputAction,

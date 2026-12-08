@@ -120,6 +120,7 @@ class CachedJson extends StatefulWidget {
 class _CachedJsonState extends State<CachedJson> {
   Map<String, dynamic>? _data;
   String? _error;
+  bool _noNetwork = false;
   int _req = 0;
 
   @override
@@ -127,6 +128,18 @@ class _CachedJsonState extends State<CachedJson> {
     super.initState();
     _peek();
     _load();
+    apiOnline.addListener(_back);
+  }
+
+  @override
+  void dispose() {
+    apiOnline.removeListener(_back);
+    super.dispose();
+  }
+
+  /// v0.59.15: the network is back: load what couldn't load without it.
+  void _back() {
+    if (apiOnline.value && _noNetwork && mounted) _load();
   }
 
   /// A list answer (e.g. `sales`) arrives as {"items": [...]}.
@@ -152,9 +165,9 @@ class _CachedJsonState extends State<CachedJson> {
     final my = ++_req;
     try {
       final d = _norm(await ApiCache.fetch(widget.api, widget.path, query: widget.query)) ?? const <String, dynamic>{};
-      if (mounted && my == _req) setState(() => (_data = d, _error = null));
+      if (mounted && my == _req) setState(() => (_data = d, _error = null, _noNetwork = false));
     } on ApiException catch (e) {
-      if (mounted && my == _req) setState(() => _error = e.message);
+      if (mounted && my == _req) setState(() => (_error = e.message, _noNetwork = e.code == 'offline' || e.code == 'timeout'));
     }
   }
 
@@ -162,6 +175,9 @@ class _CachedJsonState extends State<CachedJson> {
   Widget build(BuildContext context) {
     final d = _data;
     if (d == null) {
+      // v0.59.15: no network and nothing saved: stay out of the way. The offline bar
+      // already says it once; repeating it on every card was noise. Back by itself.
+      if (_noNetwork) return const SizedBox.shrink();
       if (_error != null) {
         return InsightCard(
           child: Row(children: [

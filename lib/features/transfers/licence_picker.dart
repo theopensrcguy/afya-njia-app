@@ -5,6 +5,7 @@ import 'package:image_picker/image_picker.dart';
 
 import '../../core/api_client.dart';
 import '../../core/brand.dart';
+import '../../core/form_style.dart';
 import '../../core/i18n.dart';
 
 /// v0.58 The shop's licence: take a photo or choose a photo / PDF. The server
@@ -87,10 +88,8 @@ class _LicencePickerState extends State<LicencePicker> {
   @override
   Widget build(BuildContext context) {
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      TextField(
-        controller: widget.number,
-        decoration: InputDecoration(labelText: tr('Namba ya leseni ya duka (Baraza la Famasia / TMDA)')),
-      ),
+      formLabel(tr('Namba ya leseni ya duka (Baraza la Famasia / TMDA)')),
+      TextField(controller: widget.number, decoration: formBox(tr('mfano PC/RP/0457/2025'))),
       const SizedBox(height: 8),
       Wrap(spacing: 8, runSpacing: 6, children: [
         OutlinedButton.icon(

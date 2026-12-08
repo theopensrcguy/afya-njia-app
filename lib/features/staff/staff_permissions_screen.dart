@@ -8,6 +8,7 @@ import '../../core/brand.dart';
 import '../../core/dialogs.dart';
 import '../../core/form_style.dart';
 import '../../core/format.dart';
+import '../../core/net_image.dart';
 import '../../core/phone_field.dart';
 import '../../core/pin_fields.dart';
 import '../../core/session.dart';
@@ -147,7 +148,7 @@ class _StaffPermissionsScreenState extends State<StaffPermissionsScreen> {
             decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20)),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               Row(children: [
-                Hero(tag: 'staff-${s['id']}', child: staffAvatar('${s['name']}', asInt(s['id']), dim: !active)),
+                Hero(tag: 'staff-${s['id']}', child: staffAvatar('${s['name']}', asInt(s['id']), dim: !active, photo: s['photo_url'] as String?)),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -247,7 +248,7 @@ class _StaffPermissionsScreenState extends State<StaffPermissionsScreen> {
                       decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20)),
                       child: ListTile(
                         contentPadding: const EdgeInsets.fromLTRB(14, 4, 8, 4),
-                        leading: staffAvatar('${(_data!['owner'] as Map)['name']}', 0, onDark: true, size: 40),
+                        leading: staffAvatar('${(_data!['owner'] as Map)['name']}', 0, onDark: true, size: 40, photo: (_data!['owner'] as Map)['photo_url'] as String?),
                         title: Text(tr(':name · Mmiliki', {'name': (_data!['owner'] as Map)['name']}), style: const TextStyle(fontWeight: FontWeight.w800)),
                         subtitle: Text((_data!['owner'] as Map)['phone'] == null
                             ? tr('Weka namba yako: utaihitaji kuingia kwenye simu mpya au kompyuta')
@@ -347,7 +348,14 @@ Map<String, List<Map<String, dynamic>>> permissionGroups(Map<String, dynamic>? d
 
 const _avatarTones = [(Color(0xFFDDF3EA), Color(0xFF156B55)), (Color(0xFFE6F1FB), Color(0xFF185FA5)), (Color(0xFFFDF1DC), Color(0xFF8A5300)), (Color(0xFFEEEDFE), Color(0xFF3C3489))];
 
-Widget staffAvatar(String name, int id, {double size = 42, bool dim = false, bool onDark = false}) {
+Widget staffAvatar(String name, int id, {double size = 42, bool dim = false, bool onDark = false, String? photo}) {
+  // v0.59.15 the person's own photo when they've set one
+  if (photo != null && photo.isNotEmpty) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(size * .32),
+      child: Opacity(opacity: dim ? .5 : 1, child: NetImage(photo, width: size, height: size, cacheWidth: (size * 3).round())),
+    );
+  }
   final parts = name.trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
   final initials = parts.isEmpty ? '?' : (parts.length == 1 ? parts.first.substring(0, parts.first.length.clamp(0, 2)) : '${parts.first[0]}${parts.last[0]}');
   final (bg, fg) = dim ? (const Color(0xFFEFF3F1), mutedText) : (onDark ? (const Color(0xFF3DDC97), const Color(0xFF0E3B31)) : _avatarTones[id % _avatarTones.length]);
@@ -492,6 +500,21 @@ class _StaffDetailScreenState extends State<StaffDetailScreen> {
 
   bool get _activeNow => _person['is_active'] != false;
 
+  Future<void> _removePhoto() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (d) => AlertDialog(
+        title: Text(tr('Ondoa picha ya :name? Ataweza kuweka nyingine mwenyewe.', {'name': '${_person['name']}'})),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(d).pop(false), child: const T('Hapana')),
+          FilledButton(style: FilledButton.styleFrom(backgroundColor: dangerRed), onPressed: () => Navigator.of(d).pop(true), child: const T('Ondoa picha')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    await _run(() async => _api.delete('staff/${widget.staffId}/photo'), tr('Picha imeondolewa.'));
+  }
+
   Future<void> _phone() async {
     if (await editSignInPhone(context, _api, widget.staffId, tr('ya :a', {'a': _person['name']}), _person['phone'] as String?)) {
       _reload();
@@ -631,9 +654,12 @@ class _StaffDetailScreenState extends State<StaffDetailScreen> {
           PopupMenuButton<String>(
             onSelected: (v) => switch (v) {
               'off' => _deactivate(),
+              'photo' => _removePhoto(),
               _ => _activate(),
             },
             itemBuilder: (_) => [
+              // v0.59.15 the person sets their own photo; the owner can only take one off
+              if ((_person['photo_url'] ?? '') != '') const PopupMenuItem(value: 'photo', child: T('Ondoa picha')),
               if (_activeNow)
                 const PopupMenuItem(value: 'off', child: T('Simamisha (ameondoka)', style: TextStyle(color: dangerRed)))
               else
@@ -655,7 +681,7 @@ class _StaffDetailScreenState extends State<StaffDetailScreen> {
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(color: const Color(0xFF0E3B31), borderRadius: BorderRadius.circular(24)),
                 child: Row(children: [
-                  Hero(tag: 'staff-${widget.staffId}', child: staffAvatar('${_person['name']}', widget.staffId, size: 52, onDark: true, dim: !_activeNow)),
+                  Hero(tag: 'staff-${widget.staffId}', child: staffAvatar('${_person['name']}', widget.staffId, size: 52, onDark: true, dim: !_activeNow, photo: _person['photo_url'] as String?)),
                   const SizedBox(width: 14),
                   Expanded(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
