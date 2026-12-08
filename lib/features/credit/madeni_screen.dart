@@ -1,3 +1,4 @@
+import 'debt_sms_card.dart';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -222,6 +223,8 @@ class _MadeniScreenState extends State<MadeniScreen> {
                       Expanded(child: _tile(_lime, tr('Yaliyolipwa mwezi huu'), _summary['paid_month'], _summary['paid_last_month'])),
                     ]),
                     if (owing.isNotEmpty) ...[const SizedBox(height: 18), _ageing(owing)],
+                    // v0.59.17 debt reminders by SMS (was web-only)
+                    if (_canApprove) ...[const SizedBox(height: 18), DebtSmsCard(api: widget.session.api)],
                     if (owing.length > 1) ...[const SizedBox(height: 18), _biggest(owing)],
                     if (_requests.isNotEmpty) ...[
                       const SizedBox(height: 18),

@@ -10,6 +10,9 @@ import '../../core/money.dart';
 import '../../core/session.dart';
 import '../../core/smooth.dart';
 import '../support/support_screen.dart';
+import '../../core/location_picker.dart';
+import 'saola_map.dart';
+import 'saola_new_shop.dart';
 import 'saola_parts.dart';
 
 /// Saola → Maduka in the app (v0.48.3): every shop, the ones needing a call
@@ -82,7 +85,26 @@ class _SaolaShopsScreenState extends State<SaolaShopsScreen> {
     ];
     return Scaffold(
       backgroundColor: sBg,
+      // v0.59.17 Duka jipya and Ramani, as on the web
+      floatingActionButton: FloatingActionButton.extended(
+        backgroundColor: sDeep,
+        foregroundColor: Colors.white,
+        onPressed: () async {
+          final id = await Navigator.of(context).push<int>(MaterialPageRoute(builder: (_) => SaolaNewShopScreen(session: widget.session)));
+          await _load();
+          if (id != null && context.mounted) {
+            Navigator.of(context).push(MaterialPageRoute(builder: (_) => SaolaShopScreen(session: widget.session, id: id, name: '')));
+          }
+        },
+        icon: const Icon(Icons.add_business_rounded),
+        label: Text(tr('Duka jipya')),
+      ),
       appBar: AppBar(backgroundColor: sBg, title: Text(tr('Maduka')), actions: [
+        IconButton(
+          tooltip: tr('Ramani'),
+          icon: const Icon(Icons.map_outlined),
+          onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => SaolaMapScreen(session: widget.session))),
+        ),
         if (_shops != null) Padding(padding: const EdgeInsets.only(right: 16), child: Center(child: Text('${all.length}', style: const TextStyle(color: sMuted, fontWeight: FontWeight.w700)))),
       ]),
       body: Column(children: [
@@ -273,6 +295,34 @@ class _SaolaShopScreenState extends State<SaolaShopScreen> {
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  Future<void> _where(Map<String, dynamic> s) async {
+    final p = await pickShopPlace(context, api: _api, initial: ShopPlace.fromJson((s['geo'] as Map?)?.cast<String, dynamic>()), title: tr('Mahali pa :shop', {'shop': widget.name.isEmpty ? '${s['name'] ?? ''}' : widget.name}));
+    if (p == null) return;
+    _run(() => _api.post('$_base/location', p.toBody()));
+  }
+
+  /// This shop's own price per month (empty = the usual one).
+  Future<void> _price(int current) async {
+    final c = TextEditingController(text: current > 0 ? groupDigits0(current) : '');
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (d) => AlertDialog(
+        title: T('Bei ya duka hili kwa mwezi'),
+        content: TextField(
+          controller: c,
+          keyboardType: TextInputType.number,
+          decoration: InputDecoration(prefixText: 'TSh  ', helperText: tr('Acha wazi kutumia bei ya kawaida.')),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(d).pop(false), child: const T('Ghairi')),
+          FilledButton(onPressed: () => Navigator.of(d).pop(true), child: const T('Hifadhi')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    _run(() => _api.post('$_base/price', {'monthly_price': c.text.replaceAll(RegExp(r'\D'), '').isEmpty ? null : c.text.replaceAll(RegExp(r'\D'), '')}));
   }
 
   Future<void> _pause(bool active) async {
@@ -615,6 +665,26 @@ class _SaolaShopScreenState extends State<SaolaShopScreen> {
           ),
         ]),
       ),
+      // v0.59.17 where the shop is: set or fix it from the phone, standing in it
+      sHeading(tr('Mahali')),
+      sCard(
+        padding: const EdgeInsets.all(12),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          ShopMapPreview(place: ShopPlace.fromJson((s['geo'] as Map?)?.cast<String, dynamic>()), height: 130, onTap: _busy ? null : () => _where(s)),
+          const SizedBox(height: 8),
+          Row(children: [
+            Expanded(
+              child: Text(
+                ShopPlace.fromJson((s['geo'] as Map?)?.cast<String, dynamic>()).summary().isEmpty
+                    ? tr('Bado halina mahali kwenye ramani.')
+                    : ShopPlace.fromJson((s['geo'] as Map?)?.cast<String, dynamic>()).summary(),
+                style: const TextStyle(fontSize: 12.5, color: sMuted),
+              ),
+            ),
+            TextButton(onPressed: _busy ? null : () => _where(s), child: T(s['has_location'] == true ? 'Badilisha' : 'Weka')),
+          ]),
+        ]),
+      ),
       sHeading(tr('Kuanza'), trailing: Text('$done/${setup.length}', style: const TextStyle(color: sMuted, fontWeight: FontWeight.w700))),
       sCard(
         padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
@@ -691,6 +761,22 @@ class _SaolaShopScreenState extends State<SaolaShopScreen> {
             subtitle: Text(s['billing_exempt'] == true ? '${s['billing_exempt_reason'] ?? ''}' : tr('Duka la majaribio au mshirika')),
             value: s['billing_exempt'] == true,
             onChanged: (_) => _exempt(s['billing_exempt'] == true),
+          ),
+          // v0.59.17 the shop's own price, and refill reminders sent by SMS each morning
+          if (s['billing_exempt'] != true)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              dense: true,
+              leading: const Icon(Icons.sell_outlined, color: sMuted),
+              title: Text(tr('Bei kwa mwezi: TSh :p', {'p': groupDigits0(asInt(s['monthly_price']))}), style: const TextStyle(fontWeight: FontWeight.w700)),
+              trailing: TextButton(onPressed: _busy ? null : () => _price(asInt(s['monthly_price'])), child: const T('Badilisha')),
+            ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text(tr('SMS za vikumbusho vya wateja'), style: const TextStyle(fontWeight: FontWeight.w700)),
+            subtitle: Text(tr('Zinatumwa zenyewe kila asubuhi saa 2:30. Duka linalipia SMS.')),
+            value: s['auto_refill_sms'] == true,
+            onChanged: _busy ? null : (v) => _run(() => _api.post('$_base/refill-sms', {'on': v})),
           ),
           if (payments.isEmpty)
             Padding(padding: const EdgeInsets.only(bottom: 10), child: Text(tr('Hakuna malipo yaliyorekodiwa bado.'), style: const TextStyle(color: sMuted)))

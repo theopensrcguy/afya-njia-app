@@ -7,7 +7,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>Afya Njia</string>
+	<string>Afya Njia App</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -24,8 +24,6 @@
 	<string>????</string>
 	<key>CFBundleVersion</key>
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
-	<key>ITSAppUsesNonExemptEncryption</key>
-	<false/>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSAppTransportSecurity</key>
@@ -33,12 +31,14 @@
 		<key>NSAllowsArbitraryLoads</key>
 		<true/>
 	</dict>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Afya Njia inatumia mahali ulipo ukiwa dukani tu, kuweka mahali pa duka kwenye ramani. Haifuatilii unapokwenda.</string>
 	<key>NSCameraUsageDescription</key>
-	<string>Afya Njia inatumia kamera kuskani barcode za dawa, na kupiga picha za bidhaa, ankara za mzigo, vyeti vya daktari na leseni ya duka.</string>
+	<string>Afya Njia inatumia kamera kupiga picha ya ankara ya mzigo.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Afya Njia inaunganisha na seva ya duka kwenye mtandao huu.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>Afya Njia inachagua picha za bidhaa, ankara, vyeti na leseni kutoka kwenye picha zako.</string>
+	<string>Afya Njia inahifadhi picha ya ankara ya mzigo.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

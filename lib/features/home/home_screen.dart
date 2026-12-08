@@ -49,6 +49,7 @@ import 'widgets/recent_sales_card.dart';
 import 'widgets/saola_home.dart';
 import 'widgets/stock_insight_card.dart';
 import '../../core/i18n.dart';
+import '../../core/account_delete.dart';
 import '../../core/offline_banner.dart';
 import '../../core/person_avatar.dart';
 import '../../core/offline_sales.dart';
@@ -450,6 +451,11 @@ class _HomeScreenState extends State<HomeScreen> {
               if (u.isOwner)
                 item(Icons.monitor_heart_outlined, tr('Afya ya duka'), tr('Simu, wafanyakazi, bila mtandao, nani alifanya nini'), () => go(ShopHealthScreen(session: s))),
               item(Icons.support_agent_rounded, tr('Msaada'), tr('Uliza Saola, ona majibu'), () => go(SupportScreen(session: s))),
+              // v0.59.17 for everyone, owners included (Taarifa zangu is staff-only); App Store rule 5.1.1(v)
+              item(Icons.person_remove_outlined, tr('Futa akaunti yangu'), tr('Omba Saola kufuta akaunti na taarifa zako'), () {
+                Navigator.of(sheet).pop();
+                askAccountDeletion(context, s.api);
+              }),
               item(Icons.tune_rounded, tr('Mipangilio'), u.isOwner || _can(Perm.manageSettings) ? tr('Risiti na nembo, aina, vipimo, bima') : tr('Ruhusa zangu, kipya'),
                   () => go(SettingsScreen(session: s, openScreen: _openFromSettings))),
               item(Icons.text_fields_rounded, tr('Maandishi'), tr(':s · :f', {'s': Appearance.sizeLabel(appearance.size), 'f': Appearance.fontLabel(appearance.font)}), () {

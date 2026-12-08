@@ -1,3 +1,4 @@
+import 'prescriptions_card.dart';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -273,6 +274,8 @@ class _SalesListScreenState extends State<SalesListScreen> {
       children: [
         Appear(index: n++, child: _summary(done, voided)),
         if (done.isNotEmpty) ...[const SizedBox(height: 12), Appear(index: n++, child: _range ? _days(done) : _hours(done))],
+        // v0.59.17 prescription medicines for this period (was web-only)
+        if (_allSales) PrescriptionsCard(api: _api, from: _iso(_day), to: _iso(_to ?? _day)),
         const SizedBox(height: 14),
         if (sales.isNotEmpty) ...[
           TextField(

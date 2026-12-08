@@ -72,6 +72,9 @@ class _StockScreenState extends State<StockScreen> {
   Set<int> _inBasket = {};
   final Set<int> _picked = {};
   bool get _canOrder => _can(Perm.prepareOrders);
+  // v0.59.17 sorting several products into a category at once (was web-only)
+  bool get _canSort => _can(Perm.editPrices);
+  bool get _canPick => _canOrder || _canSort;
   final _q = TextEditingController();
 
   ApiClient get _api => widget.session.api;
@@ -302,7 +305,7 @@ class _StockScreenState extends State<StockScreen> {
               icon: const Icon(Icons.local_shipping_outlined),
               label: const T('Pokea mzigo'),
             ),
-      bottomNavigationBar: _canOrder ? _basketBar() : null,
+      bottomNavigationBar: _canPick ? _basketBar() : null,
       body: SafeArea(
         bottom: false,
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -870,7 +873,7 @@ class _StockScreenState extends State<StockScreen> {
       excludeSemantics: true,
       child: Pressable(
         onTap: _picked.isNotEmpty ? () => _togglePick(p) : () => _openProduct(p),
-        onLongPress: _canOrder ? () => _togglePick(p) : null,
+        onLongPress: _canPick ? () => _togglePick(p) : null,
         child: AnimatedContainer(
           duration: Motion.of(context, Motion.fast),
           curve: Motion.curve,
@@ -1012,6 +1015,44 @@ class _StockScreenState extends State<StockScreen> {
       );
 
   /// Bottom: while picking, "n zimechaguliwa · Weka kikapuni"; otherwise the basket, when it has something.
+  /// Put every picked product in one category (or none).
+  Future<void> _assignCategory(List<Map<String, dynamic>> rows) async {
+    final cats = ((_data?['categories'] as List?) ?? const []).cast<Map<String, dynamic>>();
+    final chosen = await showModalBottomSheet<int>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      builder: (sheet) => SafeArea(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: MediaQuery.of(sheet).size.height * .7),
+          child: ListView(shrinkWrap: true, children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+              child: Text(tr('Bidhaa :n ziwe kwenye aina gani?', {'n': rows.length}), style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+            ),
+            for (final c in cats)
+              ListTile(leading: const Icon(Icons.label_outline_rounded), title: Text('${c['name']}'), onTap: () => Navigator.of(sheet).pop(asInt(c['id']))),
+            ListTile(leading: const Icon(Icons.label_off_outlined), title: Text(tr('Bila aina')), onTap: () => Navigator.of(sheet).pop(0)),
+          ]),
+        ),
+      ),
+    );
+    if (chosen == null || !mounted) return;
+    try {
+      final r = await _api.post('product-categories/assign', {
+        'product_ids': [for (final p in rows) asInt(p['id'])],
+        'category_id': chosen == 0 ? null : chosen,
+      }) as Map<String, dynamic>;
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('Bidhaa :n zimepangwa.', {'n': r['updated'] ?? rows.length}))));
+      setState(_picked.clear);
+      _load();
+    } on ApiException catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+    }
+  }
+
   Widget _basketBar() {
     return ValueListenableBuilder<int>(
       valueListenable: OrderBasket.count,
@@ -1053,6 +1094,13 @@ class _StockScreenState extends State<StockScreen> {
                                   child: Text(tr('Zimechaguliwa :n', {'n': _picked.length}),
                                       maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, color: _ink)),
                                 ),
+                                if (_canSort)
+                                  IconButton(
+                                    tooltip: tr('Weka aina'),
+                                    onPressed: () => _assignCategory(rows),
+                                    icon: const Icon(Icons.category_outlined, color: _ink),
+                                  ),
+                                if (_canOrder)
                                 FilledButton.icon(
                                   onPressed: () => _toBasket(rows),
                                   style: FilledButton.styleFrom(backgroundColor: const Color(0xFF2F8A6C), shape: const StadiumBorder(), minimumSize: const Size(0, 44)),

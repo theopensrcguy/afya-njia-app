@@ -1,13 +1,15 @@
 import 'package:flutter/material.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/api_client.dart';
 import '../../../core/format.dart';
 import '../../../core/i18n.dart';
 import '../../../core/session.dart';
 import '../../../core/smooth.dart';
+import '../../saola/saola_catalogue.dart';
 import '../../saola/saola_desk.dart';
 import '../../saola/saola_health.dart';
+import '../../saola/saola_map.dart';
+import '../../saola/saola_new_shop.dart';
 import '../../saola/saola_shop_health.dart';
 import '../../saola/saola_parts.dart';
 import '../../saola/saola_shops.dart';
@@ -75,7 +77,6 @@ class _SaolaHomeState extends State<SaolaHome> {
     final w = (d['waiting'] as Map).cast<String, dynamic>();
     final v = ((d['vitals'] as Map?) ?? const {}).cast<String, dynamic>();
     final bill = ((d['billing'] as Map?) ?? const {}).cast<String, dynamic>();
-    final links = ((d['links'] as Map?) ?? const {}).cast<String, dynamic>();
     final trend = ((d['trend'] as List?) ?? const []).cast<Map<String, dynamic>>();
     final follow = ((d['follow'] as List?) ?? const []).cast<Map<String, dynamic>>();
     final shops = asInt(t['shops']);
@@ -320,11 +321,18 @@ class _SaolaHomeState extends State<SaolaHome> {
               ),
             ),
           ),
-      sHeading(tr('Kwenye wavuti')),
+      // v0.59.17 everything the web panel does, in the app (no more "on the web" links)
+      sHeading(tr('Zana za Saola')),
       Row(children: [
-        Expanded(child: _web(Icons.medication_outlined, tr('Orodha ya dawa'), links['orodha'] as String?)),
+        Expanded(child: _tool(Icons.add_business_rounded, tr('Duka jipya'), () => _go(SaolaNewShopScreen(session: s)))),
         const SizedBox(width: 10),
-        Expanded(child: _web(Icons.map_outlined, tr('Ramani ya maduka'), links['ramani'] as String?)),
+        Expanded(child: _tool(Icons.map_outlined, tr('Ramani ya maduka'), () => _go(SaolaMapScreen(session: s)))),
+      ]),
+      const SizedBox(height: 10),
+      Row(children: [
+        Expanded(child: _tool(Icons.medication_outlined, tr('Orodha ya dawa'), () => _go(SaolaCatalogueScreen(session: s)))),
+        const SizedBox(width: 10),
+        Expanded(child: _tool(Icons.rule_rounded, tr('Majina ya maduka'), () => _go(SaolaShopNamesScreen(session: s)))),
       ]),
       const SizedBox(height: 16),
       OutlinedButton.icon(
@@ -393,21 +401,19 @@ class _SaolaHomeState extends State<SaolaHome> {
         ),
       );
 
-  Widget _web(IconData icon, String label, String? url) => Pressable(
-        onTap: url == null
-            ? null
-            : () {
-                tick();
-                launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
-              },
+  Widget _tool(IconData icon, String label, VoidCallback onTap) => Pressable(
+        onTap: () {
+          tick();
+          onTap();
+        },
         child: Container(
           padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
-          decoration: BoxDecoration(color: Colors.white.withValues(alpha: .6), borderRadius: BorderRadius.circular(18), border: Border.all(color: sLine)),
+          decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(18), border: Border.all(color: sLine)),
           child: Row(children: [
-            Icon(icon, size: 19, color: sMuted),
+            Icon(icon, size: 19, color: sDeep),
             const SizedBox(width: 10),
             Expanded(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, color: sInk, fontSize: 13))),
-            const Icon(Icons.open_in_new_rounded, size: 15, color: sMuted),
+            const Icon(Icons.chevron_right_rounded, size: 18, color: sMuted),
           ]),
         ),
       );

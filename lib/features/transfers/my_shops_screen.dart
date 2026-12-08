@@ -5,6 +5,7 @@ import '../../core/brand.dart';
 import '../../core/form_style.dart';
 import '../../core/i18n.dart';
 import '../../core/loader.dart';
+import '../../core/location_picker.dart';
 import '../../core/session.dart';
 import '../billing/pay_dialog.dart';
 import 'licence_picker.dart';
@@ -116,6 +117,20 @@ class _MyShopsScreenState extends State<MyShopsScreen> {
     }
   }
 
+  Future<void> _where() async {
+    try {
+      final now = await _api.get('shop/location') as Map<String, dynamic>;
+      if (!mounted) return;
+      final p = await pickShopPlace(context, api: _api, initial: ShopPlace.fromJson(now));
+      if (p == null) return;
+      await _api.put('shop/location', p.toBody());
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('Mahali pa duka pamehifadhiwa.'))));
+      _load();
+    } on ApiException catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -150,6 +165,19 @@ class _MyShopsScreenState extends State<MyShopsScreen> {
                   ),
                 ),
               if (_error != null) Text(_error!, style: const TextStyle(color: dangerRed)),
+              // v0.59.17 the owner puts the shop on the map from the phone, standing in it (was web-only)
+              if (widget.session.user!.isOwner)
+                Container(
+                  margin: const EdgeInsets.only(bottom: 10),
+                  decoration: softCard(radius: 18),
+                  child: ListTile(
+                    leading: const Icon(Icons.place_outlined, color: brandGreen),
+                    title: const T('Mahali pa duka hili', style: TextStyle(fontWeight: FontWeight.w800)),
+                    subtitle: const T('Ukiwa dukani: kwa ramani ya Saola na wateja wanaokutafuta'),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: _busy ? null : _where,
+                  ),
+                ),
               if (widget.session.user!.isOwner) ...[
                 if (payInAppAllowed)
                 T(
