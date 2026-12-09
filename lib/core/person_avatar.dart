@@ -4,6 +4,7 @@ import 'package:image_picker/image_picker.dart';
 import 'api_client.dart';
 import 'i18n.dart';
 import 'net_image.dart';
+import 'photo_crop.dart';
 
 /// v0.59.15 A person in a circle: their photo when they've set one, otherwise
 /// their initials (as before). Used on the counter phone's sign-in list, the
@@ -107,14 +108,17 @@ Future<bool> editMyPhoto(BuildContext context, {required ApiClient api, required
     final file = await ImagePicker().pickImage(
       source: choice == 'camera' ? ImageSource.camera : ImageSource.gallery,
       preferredCameraDevice: CameraDevice.front,
-      maxWidth: 900,
-      maxHeight: 900,
+      maxWidth: 1600,
+      maxHeight: 1600,
       imageQuality: 85,
     );
     if (file == null) return false;
-    final bytes = await file.readAsBytes();
-    final fname = file.name.contains('.') ? file.name : '${file.name}.jpg';
-    await api.upload('me/photo', 'photo', bytes, fname);
+    final picked = await file.readAsBytes();
+    if (!context.mounted) return false;
+    // v0.59.19 see it, move it, zoom it before it's saved
+    final cropped = await cropPhoto(context, picked);
+    if (cropped == null) return false;
+    await api.upload('me/photo', 'photo', cropped, 'picha.png');
     return true;
   } on ApiException catch (e) {
     if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));

@@ -217,11 +217,14 @@ class _MadeniScreenState extends State<MadeniScreen> {
                   ...staggered([
                     _hero(),
                     const SizedBox(height: 10),
-                    Row(children: [
-                      Expanded(child: _tile(_lilac, tr('Deni jipya mwezi huu'), _summary['given_month'], _summary['given_last_month'], plus: true)),
-                      const SizedBox(width: 10),
-                      Expanded(child: _tile(_lime, tr('Yaliyolipwa mwezi huu'), _summary['paid_month'], _summary['paid_last_month'])),
-                    ]),
+                    // v0.59.19 the two tiles grow with their text (they overflowed on narrow phones and big fonts)
+                    IntrinsicHeight(
+                      child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                        Expanded(child: _tile(_lilac, tr('Deni jipya mwezi huu'), _summary['given_month'], _summary['given_last_month'], plus: true)),
+                        const SizedBox(width: 10),
+                        Expanded(child: _tile(_lime, tr('Yaliyolipwa mwezi huu'), _summary['paid_month'], _summary['paid_last_month'])),
+                      ]),
+                    ),
                     if (owing.isNotEmpty) ...[const SizedBox(height: 18), _ageing(owing)],
                     // v0.59.17 debt reminders by SMS (was web-only)
                     if (_canApprove) ...[const SizedBox(height: 18), DebtSmsCard(api: widget.session.api)],
@@ -325,23 +328,26 @@ class _MadeniScreenState extends State<MadeniScreen> {
     final n = asInt(now), b = asInt(before);
     final delta = b == 0 ? null : ((n - b) / b * 100).round();
     return Container(
-      height: 118,
+      constraints: const BoxConstraints(minHeight: 118),
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(22)),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(label, maxLines: 2, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: _ink, height: 1.2)),
-        const Spacer(),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+        Text(label, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: _ink, height: 1.2)),
+        const SizedBox(height: 10),
         FittedBox(
           fit: BoxFit.scaleDown,
           alignment: Alignment.centerLeft,
           child: Text('${plus && n > 0 ? '+' : ''}${groupDigits(n)}', style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: _ink)),
         ),
         if (delta != null)
-          Row(children: [
-            Icon(delta >= 0 ? Icons.arrow_circle_up_rounded : Icons.arrow_circle_down_rounded, size: 15, color: _ink),
-            const SizedBox(width: 4),
-            Text(tr(':p% dhidi ya mwezi uliopita', {'p': delta.abs()}), style: const TextStyle(fontSize: 11, color: _ink)),
-          ]),
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Padding(padding: const EdgeInsets.only(top: 1), child: Icon(delta >= 0 ? Icons.arrow_circle_up_rounded : Icons.arrow_circle_down_rounded, size: 15, color: _ink)),
+              const SizedBox(width: 4),
+              Expanded(child: Text(tr(':p% dhidi ya mwezi uliopita', {'p': delta.abs()}), maxLines: 2, style: const TextStyle(fontSize: 11, color: _ink, height: 1.25))),
+            ]),
+          ),
       ]),
     );
   }

@@ -3036,4 +3036,11 @@ const en = <String, String>{
   'Bidhaa :n zimepangwa.': ':n products sorted.',
   'Weka aina': 'Set category',
   'Omba Saola kufuta akaunti na taarifa zako': 'Ask Saola to delete your account and details',
+  // v0.59.19 photo crop
+  'Picha hii haikufunguka. Jaribu nyingine.': 'This photo could not be opened. Try another one.',
+  'Buruta kusogeza · bana kwa vidole kukuza': 'Drag to move · pinch to zoom',
+  'Zungusha': 'Rotate',
+  'Itaonekana hivi': 'It will look like this',
+  'Kwa wenzako na kwenye simu ya kaunta': 'To your colleagues and on the counter phone',
+  'Hifadhi picha': 'Save photo',
 };

@@ -90,17 +90,15 @@ class _DebtSmsCardState extends State<DebtSmsCard> {
             style: TextStyle(fontSize: 12.5, color: Color(0xFF5B6F69))),
         if (may) ...[
           const SizedBox(height: 10),
-          Row(children: [
-            const T('Baada ya', style: TextStyle(fontSize: 13)),
-            const SizedBox(width: 8),
+          // v0.59.19 a Wrap, not a Row: three chips plus the label didn't fit a narrow phone
+          Wrap(spacing: 6, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
+            const Padding(padding: EdgeInsets.only(right: 2), child: T('Baada ya', style: TextStyle(fontSize: 13))),
             for (final n in const [14, 30, 60])
-              Padding(
-                padding: const EdgeInsets.only(right: 6),
-                child: ChoiceChip(
-                  label: Text(tr('siku :n', {'n': n})),
-                  selected: days == n,
-                  onSelected: _busy ? null : (_) => _set({'debt_sms_days': n}),
-                ),
+              ChoiceChip(
+                label: Text(tr('siku :n', {'n': n})),
+                selected: days == n,
+                visualDensity: VisualDensity.compact,
+                onSelected: _busy ? null : (_) => _set({'debt_sms_days': n}),
               ),
           ]),
         ] else

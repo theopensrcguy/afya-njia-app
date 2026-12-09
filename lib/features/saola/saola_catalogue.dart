@@ -55,7 +55,7 @@ class _SaolaCatalogueScreenState extends State<SaolaCatalogueScreen> {
     try {
       final d = await _api.get('saola/catalogue', query: {
         if (_q.text.trim().isNotEmpty) 'q': _q.text.trim(),
-        if (_source != null) 'source': _source!,
+        'source': ?_source,
         'page': '$page',
       }) as Map<String, dynamic>;
       if (!mounted) return;
