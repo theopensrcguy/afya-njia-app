@@ -49,6 +49,8 @@ class _PlanSheet extends StatefulWidget {
 class _PlanSheetState extends State<_PlanSheet> {
   String _scope = 'category';
   final _aisles = <int>{};
+  /// v0.63 a branch with a back store counts one place at a time ('all' = the whole branch).
+  String _store = 'all';
 
   @override
   void initState() {
@@ -74,6 +76,7 @@ class _PlanSheetState extends State<_PlanSheet> {
     final counts = ((widget.plan['counts'] as Map?) ?? const {}).cast<String, dynamic>();
     final aisles = ((widget.plan['aisles'] as List?) ?? const []).cast<Map<String, dynamic>>();
     final lastFull = widget.plan['last_full_at'] as String?;
+    final stores = ((widget.plan['stores'] as List?) ?? const []).cast<Map>();
     final options = <(String, IconData, String, String, String?)>[
       if (aisles.isNotEmpty) ('category', Icons.shelves, tr('Kwa rafu'), tr('Rafu moja au mbili kwa wiki; kila rafu inapitiwa kila mwezi.'), null),
       ('priority', Icons.star_rounded, tr('Zinazoleta pesa (A)'), tr('Bidhaa chache zinazoleta 80% ya mauzo. Kila mwezi.'), counts['priority'] == null ? null : tr('bidhaa :n', {'n': counts['priority']})),
@@ -93,6 +96,29 @@ class _PlanSheetState extends State<_PlanSheet> {
             const SizedBox(height: 2),
             const T('Si lazima kuhesabu kila kitu mara moja. Mauzo yanaendelea; zisizohesabiwa hazibadiliki.', style: TextStyle(fontSize: 12.5, color: _muted)),
             const SizedBox(height: 12),
+            if (stores.isNotEmpty) ...[
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(children: [
+                  for (final s in [('all', tr('Tawi lote')), for (final x in stores) ('${x['key']}', '${x['name']}')])
+                    Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: ChoiceChip(
+                        selected: _store == s.$1,
+                        label: Text(s.$2),
+                        showCheckmark: false,
+                        selectedColor: _deep,
+                        labelStyle: TextStyle(color: _store == s.$1 ? Colors.white : _ink, fontWeight: FontWeight.w700),
+                        onSelected: (_) {
+                          tick();
+                          setState(() => _store = s.$1);
+                        },
+                      ),
+                    ),
+                ]),
+              ),
+              const SizedBox(height: 10),
+            ],
             Flexible(
               child: ListView(shrinkWrap: true, children: [
                 for (final o in options) ...[
@@ -152,7 +178,7 @@ class _PlanSheetState extends State<_PlanSheet> {
             const SizedBox(height: 8),
             FilledButton.icon(
               style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52), backgroundColor: _deep),
-              onPressed: ok ? () => Navigator.of(context).pop({'scope': _scope, if (_scope == 'category') 'ids': _aisles.toList()}) : null,
+              onPressed: ok ? () => Navigator.of(context).pop({'scope': _scope, if (_scope == 'category') 'ids': _aisles.toList(), if (_store != 'all') 'store': _store}) : null,
               icon: const Icon(Icons.play_arrow_rounded),
               label: const T('Anza kuhesabu', style: TextStyle(fontWeight: FontWeight.w800)),
             ),

@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import '../../core/api_client.dart';
 import '../../core/brand.dart';
+import '../../core/dialogs.dart';
 import '../../core/format.dart';
 import '../../core/i18n.dart';
 import '../../core/loader.dart';
@@ -144,7 +145,11 @@ class _BusinessScreenState extends State<BusinessScreen> {
               color: kDeep,
               title: '${(tree['business'] as Map)['name']}',
               sub: tr('Biashara · mmiliki: :name', {'name': (tree['business'] as Map)['owner']}),
+              trailing: tree['warehouse'] == null
+                  ? TextButton(onPressed: _addWarehouse, child: Text(tr('+ Ghala'), style: const TextStyle(fontWeight: FontWeight.w800)))
+                  : null,
             ),
+            if (tree['warehouse'] is Map) _warehouse((tree['warehouse'] as Map).cast<String, dynamic>()),
             for (final b in branches) ...[
               _branch(b),
               if (b['offer'] != null) _pendingOffer(b),
@@ -211,6 +216,9 @@ class _BusinessScreenState extends State<BusinessScreen> {
       else
         tr('mauzo siku 30: :a', {'a': groupDigits(asInt(b['sales_30']))}),
       tr('watu :n', {'n': asInt(b['staff'])}),
+      // v0.63 the branch's stores, when it has more than its counter.
+      if (!closed && ((b['stores'] as List?) ?? const []).length > 1)
+        ((b['stores'] as List).cast<Map>().map((s) => '${s['name']}').join(' + ')),
     ].join(' · ');
     return _node(
       icon: Icons.storefront_rounded,
@@ -226,6 +234,40 @@ class _BusinessScreenState extends State<BusinessScreen> {
               : const Icon(Icons.chevron_right_rounded, color: kMuted),
       onTap: () => _branchSheet(b),
     );
+  }
+
+  /// v0.63 the business's ghala: receives and supplies the branches, never sells, no licence, not billed.
+  Widget _warehouse(Map<String, dynamic> w) => _node(
+        icon: Icons.warehouse_rounded,
+        color: const Color(0xFF8A6A35),
+        title: '${w['name']}',
+        sub: [
+          tr('ghala'),
+          tr('hisa :a', {'a': groupDigits(asInt(w['stock_value']))}),
+          tr('haliuzi · halihitaji leseni'),
+        ].join(' · '),
+        child: true,
+        trailing: w['current'] == true ? chipLabel(tr('uko hapa'), primarySoft, primaryStrong) : const Icon(Icons.chevron_right_rounded, color: kMuted),
+        onTap: w['current'] == true ? null : () => _openBranch(asInt(w['user_id']), '${w['name']}'),
+      );
+
+  Future<void> _addWarehouse() async {
+    final ok = await confirmDialog(context,
+        title: tr('Ghala la biashara'),
+        message: tr('Mahali pa kuhifadhi mzigo mkubwa: linapokea kutoka kwa wasambazaji na kusambaza kwa matawi yako. Haliuzi, halihitaji leseni, na halilipiwi.'),
+        confirm: tr('Endelea'));
+    if (ok != true || !mounted) return;
+    final name = await askText(context, title: tr('Jina la ghala'), label: tr('Jina'), initial: tr('Ghala'), confirm: tr('Endelea'), required: true);
+    if (name == null || name.isEmpty || !mounted) return;
+    final pin = await askPin(context, title: tr('Ongeza ghala'), message: tr('Weka PIN yako kuthibitisha.'));
+    if (pin == null) return;
+    try {
+      await _api.post('business/warehouse', {'name': name, 'pin': pin});
+      _toast(tr('Ghala limeongezwa. Fungua ghala kuingiza mzigo wake.'));
+      _load();
+    } on ApiException catch (e) {
+      _toast(e.message);
+    }
   }
 
   Widget _pendingOffer(Map<String, dynamic> b) {

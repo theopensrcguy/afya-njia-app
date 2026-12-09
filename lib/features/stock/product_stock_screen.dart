@@ -770,6 +770,18 @@ class _ProductStockScreenState extends State<ProductStockScreen> {
     return _card(children: [
       const T('Batch', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
       const T('Inayoisha kwanza inauzwa kwanza', style: TextStyle(fontSize: 12, color: mutedText)),
+      // v0.63 a branch with stores: how much is where (the counter sells first).
+      if (batches.any((b) => b['store_name'] != null)) ...[
+        const SizedBox(height: 10),
+        Wrap(spacing: 6, runSpacing: 6, children: [
+          for (final e in _byStore(batches).entries)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+              decoration: BoxDecoration(color: const Color(0xFFEEF5F1), borderRadius: BorderRadius.circular(99)),
+              child: Text('${e.key}: ${describeStock(e.value, units)}', style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: brandGreen)),
+            ),
+        ]),
+      ],
       if (batches.isEmpty)
         const Padding(padding: EdgeInsets.only(top: 12), child: T('Hakuna batch yenye hisa.', style: TextStyle(color: mutedText))),
       for (var i = 0; i < batches.length; i++)
@@ -787,7 +799,7 @@ class _ProductStockScreenState extends State<ProductStockScreen> {
                     _badge(tr('inauzwa sasa'), brandGreen, const Color(0xFFDDF3EA)),
                   ],
                 ]),
-                Text(_expiryText(batches[i]),
+                Text([_expiryText(batches[i]), if (batches[i]['store_name'] != null) '${batches[i]['store_name']}'].join(' · '),
                     style: TextStyle(fontSize: 12, color: batches[i]['is_expired'] == true ? dangerRed : mutedText)),
                 // Expired: one tap to write it off, everything filled in.
                 if (batches[i]['is_expired'] == true && _can(Perm.adjustStock))
@@ -817,6 +829,17 @@ class _ProductStockScreenState extends State<ProductStockScreen> {
           ]),
         ),
     ]);
+  }
+
+  /// Sellable stock per store name, in the order the stores come.
+  Map<String, int> _byStore(List<Map<String, dynamic>> batches) {
+    final out = <String, int>{};
+    for (final b in batches) {
+      if (b['is_expired'] == true) continue;
+      final name = '${b['store_name'] ?? tr('Kaunta')}';
+      out[name] = (out[name] ?? 0) + asInt(b['quantity']);
+    }
+    return out;
   }
 
   String _expiryText(Map<String, dynamic> b) {

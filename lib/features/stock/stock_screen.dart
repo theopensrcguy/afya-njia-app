@@ -18,6 +18,7 @@ import '../orders/reorder_screen.dart';
 import '../purchases/receive_screen.dart';
 import 'deletions_screen.dart';
 import 'shop_labels.dart';
+import 'stores_screen.dart';
 import 'product_stock_screen.dart';
 import 'rafu_view.dart';
 import 'stock_count_screen.dart';
@@ -59,6 +60,7 @@ class _StockScreenState extends State<StockScreen> {
   Map<String, dynamic>? _data;
   String? _error;
   int _deletions = 0;
+  int _refill = 0; // v0.63 products to bring from a back store to the counter
   bool _fabWide = true;
 
   late String _filter = widget.initialFilter ?? UiMemory.get('stock.filter', 'zote');
@@ -171,6 +173,10 @@ class _StockScreenState extends State<StockScreen> {
       // Keep what is on screen; say what went wrong above it.
       if (mounted) setState(() => _error = e.message);
     }
+    // v0.63 "Jaza kaunta": a badge on the menu when a back store can refill the counter.
+    _api.get('stores').then((r) {
+      if (mounted) setState(() => _refill = (((r as Map)['refill'] as List?) ?? const []).length);
+    }).catchError((_) {});
     _api.get('stock-deletions').then((r) {
       if (mounted) setState(() => _deletions = ((r as Map)['requests'] as List).length);
     }).catchError((_) {});
@@ -406,12 +412,21 @@ class _StockScreenState extends State<StockScreen> {
         ],
         _square(Icons.delete_sweep_outlined, tr('Maombi ya kufuta hisa'), () => _push(DeletionsScreen(session: widget.session)), badge: _deletions),
         const SizedBox(width: 8),
-        // v0.61 Lebo: shop numbers and stickers for products with no barcode.
-        _square(Icons.qr_code_2_rounded, tr('Lebo za bidhaa'), () => _push(ShopLabelsScreen(session: widget.session))),
+        // v0.61 Lebo and v0.63 Stoo share one square, so the header fits a small phone.
+        _square(Icons.more_horiz_rounded, tr('Zaidi'), _more, badge: _refill),
         const SizedBox(width: 8),
         _square(Icons.ios_share_rounded, tr('Pakua hisa (PDF / Excel)'), _export),
       ]),
     );
+  }
+
+  Future<void> _more() async {
+    final go = await pickOne<String>(context, title: tr('Hisa'), selected: '', options: [
+      PickOption('stoo', tr('Stoo na jaza kaunta'), count: _refill > 0 ? _refill : null, sub: tr('Kaunta na stoo za akiba za tawi hili')),
+      PickOption('lebo', tr('Lebo za bidhaa'), sub: tr('Namba za duka na lebo za bidhaa zisizo na barcode')),
+    ]);
+    if (!mounted || go == null) return;
+    await _push(go == 'stoo' ? StoresScreen(session: widget.session) : ShopLabelsScreen(session: widget.session));
   }
 
   /// The stock as it stands, as PDF or Excel, with the filters on screen (v0.47).

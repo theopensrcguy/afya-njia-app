@@ -45,6 +45,11 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
   /// v0.53 "Ulilipa vipi?": cash | mobile | bank | credit (owed to the supplier).
   /// The Daftari puts the delivery against it; credit adds to "Lipa msambazaji".
   String _paid = 'cash';
+
+  /// v0.63 "Mzigo huu umeingia wapi?": shown only when the branch has 2+ stores.
+  /// The last choice is the next default (most deliveries go to the same place).
+  List<Map<String, dynamic>> _stores = const [];
+  String _store = UiMemory.get<String>('receive.store', 'default');
   final _invoice = TextEditingController();
   final _invoiceTotal = TextEditingController();
   late final List<ReceiveLine> _lines = [...widget.initialLines];
@@ -79,7 +84,10 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _loadSuppliers());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _loadSuppliers();
+      _loadStores();
+    });
   }
 
   @override
@@ -95,6 +103,20 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
       if (mounted) setState(() => _suppliers = data);
     } on ApiException catch (e) {
       if (mounted) setState(() => _error = e.message);
+    }
+  }
+
+  Future<void> _loadStores() async {
+    try {
+      final r = (await _api.get('stores') as Map).cast<String, dynamic>();
+      if (r['has_stores'] != true || !mounted) return;
+      final list = ((r['stores'] as List?) ?? const []).map((s) => (s as Map).cast<String, dynamic>()).toList();
+      setState(() {
+        _stores = list;
+        if (!list.any((s) => s['key'] == _store)) _store = 'default';
+      });
+    } on ApiException {
+      // An older server: everything goes to the counter, as before.
     }
   }
 
@@ -216,6 +238,7 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
         'invoice_total': moneyValue(_invoiceTotal.text),
         // No supplier (stock the shop already had) isn't bought: no payment.
         if (_supplierId != null) 'payment_method': _paid,
+        if (_stores.isNotEmpty) 'store': _store,
         'lines': [for (final l in _lines) l.toJson()],
       }) as Map<String, dynamic>;
 
@@ -489,6 +512,28 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
           ),
         ),
       ),
+      if (_stores.isNotEmpty) ...[
+        const SizedBox(height: 14),
+        Text(tr('Mzigo huu umeingia wapi?'), style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: mutedText)),
+        const SizedBox(height: 8),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          for (final s in _stores)
+            ChoiceChip(
+              selected: _store == s['key'],
+              avatar: Icon(s['kind'] == 'sell' ? Icons.storefront_rounded : Icons.inventory_2_rounded, size: 16,
+                  color: _store == s['key'] ? Colors.white : inkColor),
+              label: Text('${s['name']}'),
+              showCheckmark: false,
+              selectedColor: brandGreen,
+              labelStyle: TextStyle(color: _store == s['key'] ? Colors.white : inkColor, fontWeight: FontWeight.w600),
+              onSelected: (_) {
+                tick();
+                UiMemory.set('receive.store', '${s['key']}');
+                setState(() => _store = '${s['key']}');
+              },
+            ),
+        ]),
+      ],
       if (_supplierId != null) ...[
         const SizedBox(height: 14),
         Text(tr('Ulilipa vipi?'), style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: mutedText)),

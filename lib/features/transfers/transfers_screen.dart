@@ -151,7 +151,24 @@ class _TransfersScreenState extends State<TransfersScreen> {
         ],
       ),
     );
-    if (ok == true) await _act(() => _api.post('transfers/${t['id']}/receive', {}), tr('Imepokelewa. Hisa imeingia dukani.'));
+    if (ok != true || !mounted) return;
+    // v0.63 a branch with a back store says where it was put (the back store first: that is usually where a delivery goes).
+    String? store;
+    try {
+      final st = (await _api.get('stores') as Map).cast<String, dynamic>();
+      if (st['has_stores'] == true && mounted) {
+        final list = ((st['stores'] as List?) ?? const []).cast<Map>();
+        final first = list.firstWhere((s) => s['kind'] == 'reserve', orElse: () => list.first);
+        store = await pickOne<String>(context,
+            title: tr('Umeingia wapi?'),
+            selected: '${first['key']}',
+            options: [for (final s in list) PickOption('${s['key']}', '${s['name']}', sub: s['kind'] == 'sell' ? tr('inauzwa') : tr('akiba'))]);
+        if (store == null) return;
+      }
+    } on ApiException {
+      // An older server: everything goes to the counter, as before.
+    }
+    await _act(() => _api.post('transfers/${t['id']}/receive', {'store': ?store}), tr('Imepokelewa. Hisa imeingia dukani.'));
   }
 
   Future<void> _reject(Map<String, dynamic> t) async {
