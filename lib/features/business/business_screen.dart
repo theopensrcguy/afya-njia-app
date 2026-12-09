@@ -484,22 +484,18 @@ class _PerformanceState extends State<_Performance> {
         return RefreshIndicator(
           onRefresh: reload,
           child: ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 28), children: [
-            Row(children: [
-              for (final (v, l) in [(7, tr('Wiki')), (30, tr('Siku 30')), (90, tr('Miezi 3')), (365, tr('Mwaka'))])
-                Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 3),
-                    child: ChoiceChipX(
-                      label: l,
-                      selected: _days == v,
-                      onTap: () {
-                        setState(() => _days = v);
-                        UiMemory.set('biz.days', v);
-                      },
-                    ),
-                  ),
-                ),
-            ]),
+            // One sliding switch: it shrinks the text to fit, never overflows (v0.62.1).
+            SlidingSegments<int>(
+              values: const [7, 30, 90, 365],
+              labels: [tr('Wiki'), tr('Siku 30'), tr('Miezi 3'), tr('Mwaka')],
+              selected: _days,
+              height: 40,
+              fontSize: 13,
+              onChanged: (v) {
+                setState(() => _days = v);
+                UiMemory.set('biz.days', v);
+              },
+            ),
             const SizedBox(height: 12),
             Container(
               padding: const EdgeInsets.all(20),
