@@ -17,6 +17,7 @@ import '../devices/devices_screen.dart';
 import '../billing/pay_dialog.dart';
 import '../credit/madeni_screen.dart';
 import '../customers/customers_screen.dart';
+import '../transfers/chain_screen.dart';
 import '../transfers/my_shops_screen.dart';
 import '../transfers/transfers_screen.dart';
 import '../expiry/expiry_screen.dart';
@@ -440,6 +441,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               ]),
               const SizedBox(height: 14),
+              if (u.hasChain) item(Icons.hub_outlined, tr('Maduka yote'), tr('Matawi yote kwa pamoja'), () => go(ChainScreen(session: s))),
               if (u.isOwner || u.otherShops > 0)
                 item(Icons.storefront_rounded, tr('Maduka yangu'), u.otherShops > 0 ? tr('Badili duka bila kutoka') : null, () => go(MyShopsScreen(session: s))),
               item(Icons.pin_outlined, tr('Badilisha PIN'), null, () => go(ChangePinScreen(session: s))),
@@ -1037,6 +1039,8 @@ class _HomeScreenState extends State<HomeScreen> {
         _MoreItem('money', Icons.insights_rounded, tr('Utabiri na watu'), tr('Mwezi utafika wapi, wauzaji, zilizolala'),
             () => _open(ForecastScreen(session: widget.session))),
       // Duka na watu
+      if (u.hasChain)
+        _MoreItem('shop', Icons.hub_outlined, tr('Maduka yote'), tr('Matawi yote kwa pamoja'), () => _open(ChainScreen(session: widget.session))),
       if (u.isOwner || u.otherShops > 0)
         _MoreItem('shop', Icons.storefront_rounded, tr('Maduka yangu'), tr('Badili duka bila kutoka'), () => _open(MyShopsScreen(session: widget.session))),
       if (u.isOwner)

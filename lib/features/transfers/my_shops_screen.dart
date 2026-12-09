@@ -8,6 +8,7 @@ import '../../core/loader.dart';
 import '../../core/location_picker.dart';
 import '../../core/session.dart';
 import '../billing/pay_dialog.dart';
+import 'chain_screen.dart';
 import 'licence_picker.dart';
 
 /// "Maduka yangu": every shop this person is in, with one number and one PIN
@@ -140,6 +141,20 @@ class _MyShopsScreenState extends State<MyShopsScreen> {
           : ListView(padding: const EdgeInsets.fromLTRB(20, 4, 20, 24), children: [
               const T('Maduka yote yaliyosajiliwa kwa namba yako. Unaingia mara moja kwa PIN yako, kisha unabadili duka bila kutoka.', style: TextStyle(color: mutedText)),
               const SizedBox(height: 12),
+              // v0.60 Maduka yote: an owner of 2+ shops sees them side by side.
+              if (widget.session.user!.hasChain)
+                Container(
+                  margin: const EdgeInsets.only(bottom: 14),
+                  decoration: BoxDecoration(color: const Color(0xFF0E3B31), borderRadius: BorderRadius.circular(18)),
+                  child: ListTile(
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                    leading: const Icon(Icons.hub_outlined, color: Color(0xFF8FE6BE)),
+                    title: const T('Maduka yote', style: TextStyle(fontWeight: FontWeight.w800, color: Colors.white)),
+                    subtitle: const T('Mauzo, faida na kinachokosekana: matawi yote kwa pamoja', style: TextStyle(color: Color(0xFFB7D3C9))),
+                    trailing: const Icon(Icons.chevron_right_rounded, color: Colors.white),
+                    onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => ChainScreen(session: widget.session))),
+                  ),
+                ),
               for (final s in _shops!)
                 Container(
                   margin: const EdgeInsets.only(bottom: 10),

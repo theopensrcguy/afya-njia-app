@@ -1,6 +1,6 @@
 /// A person who can sign in on the counter phone: the owner or a helper.
 class Staff {
-  const Staff({required this.id, required this.name, required this.role, this.permissions = const [], this.mustChangePin = false, this.locale, this.otherShops = 0, this.subscription, this.canPayOnline = false, this.shopName, this.isSaolaWorkspace = false, this.isSaolaAdmin = false, this.insurers = const [], this.receipt, this.paymentModes = const [], this.pharmacyId, this.photoUrl});
+  const Staff({required this.id, required this.name, required this.role, this.permissions = const [], this.mustChangePin = false, this.locale, this.otherShops = 0, this.subscription, this.canPayOnline = false, this.shopName, this.isSaolaWorkspace = false, this.isSaolaAdmin = false, this.insurers = const [], this.receipt, this.paymentModes = const [], this.pharmacyId, this.photoUrl, this.hasChain = false});
 
   final int id;
   final String name;
@@ -23,6 +23,9 @@ class Staff {
 
   /// This person's places in other shops (one number, one PIN). Badili duka shows when > 0.
   final int otherShops;
+
+  /// v0.60 an owner of 2+ shops on this number: "Maduka yote" shows them side by side.
+  final bool hasChain;
 
   /// Where this shop stands with paying: {status, ends_on, days_left, read_only, warn, message}.
   final Map<String, dynamic>? subscription;
@@ -69,6 +72,7 @@ class Staff {
         mustChangePin: json['must_change_pin'] == true,
         locale: json['locale'] as String?,
         otherShops: (json['other_shops'] as num?)?.toInt() ?? 0,
+        hasChain: json['has_chain'] == true,
         subscription: (json['subscription'] as Map?)?.cast<String, dynamic>(),
         canPayOnline: json['can_pay_online'] == true,
         shopName: json['shop_name'] as String?,
@@ -82,5 +86,5 @@ class Staff {
       );
 
   Map<String, dynamic> toJson() =>
-      {'id': id, 'name': name, 'role': role, 'permissions': permissions, 'must_change_pin': mustChangePin, 'locale': locale, 'other_shops': otherShops, 'subscription': subscription, 'can_pay_online': canPayOnline, 'shop_name': shopName, 'is_saola_workspace': isSaolaWorkspace, 'is_saola_admin': isSaolaAdmin, 'insurers': insurers, 'receipt': receipt, 'payment_modes': paymentModes, 'pharmacy_id': pharmacyId, 'photo_url': photoUrl};
+      {'id': id, 'name': name, 'role': role, 'permissions': permissions, 'must_change_pin': mustChangePin, 'locale': locale, 'other_shops': otherShops, 'has_chain': hasChain, 'subscription': subscription, 'can_pay_online': canPayOnline, 'shop_name': shopName, 'is_saola_workspace': isSaolaWorkspace, 'is_saola_admin': isSaolaAdmin, 'insurers': insurers, 'receipt': receipt, 'payment_modes': paymentModes, 'pharmacy_id': pharmacyId, 'photo_url': photoUrl};
 }
