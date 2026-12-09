@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/api_client.dart';
+import '../../core/barcode_tools.dart';
 import '../../core/brand.dart';
 import '../../core/format.dart';
 import '../../core/i18n.dart';
@@ -266,11 +267,25 @@ class _ShopLabelsScreenState extends State<ShopLabelsScreen> {
       ((p['units'] as List?) ?? const []).map((u) => ProductUnit.fromJson((u as Map).cast<String, dynamic>())).toList()
         ..sort((a, b) => a.baseQuantity.compareTo(b.baseQuantity));
 
-  /// About one sticker per pack on the shelf (at most 48), as the web guesses.
-  int _guess(Map p) {
+  /// The server's guess for that pack: one sticker per pack on the shelf (at most 48);
+  /// loose tablets or drops get 1, for the jar or the shelf.
+  int _guess(Map p, String? unit) {
+    final s = (p['suggest'] as Map?) ?? const {};
+    return asInt(s[unit] ?? 1).clamp(1, 500);
+  }
+
+  /// The box has a factory barcode after all: scan it, link it, and the product leaves this list.
+  Future<void> _link(Map<String, dynamic> p) async {
+    final code = await scanOneCode(context, title: tr('Skani barcode ya :name', {'name': '${p['name']}'}));
+    if (code == null || !mounted) return;
     final units = _units(p);
-    final pack = units.isEmpty ? 1 : units.last.baseQuantity;
-    return (asInt(p['on_hand']) / (pack < 1 ? 1 : pack)).ceil().clamp(1, 48);
+    String? unit;
+    if (units.length > 1) {
+      unit = await pickLabelUnit(context, units, '${p['name']}');
+      if (unit == null || !mounted) return;
+    }
+    final ok = await linkOrMoveBarcode(context, api: _api, code: code, productId: asInt(p['id']), productName: '${p['name']}', unitName: unit);
+    if (ok) _load();
   }
 
   Future<void> _print() async {
@@ -279,12 +294,12 @@ class _ShopLabelsScreenState extends State<ShopLabelsScreen> {
     for (final p in rows) {
       final codes = ((p['codes'] as List?) ?? const []).cast<Map>();
       final units = _units(p);
-      String? unit = codes.isNotEmpty ? codes.first['unit_name'] as String? : null;
+      String? unit = codes.isNotEmpty ? codes.first['unit_name'] as String? : p['label_unit'] as String?;
       if (unit == null && units.length > 1) {
         unit = await pickLabelUnit(context, units, '${p['name']}');
         if (unit == null || !mounted) return;
       }
-      items.add({'product_id': p['id'], 'name': p['name'], 'unit_name': unit, 'show_unit': units.length > 1, 'count': _guess(p)});
+      items.add({'product_id': p['id'], 'name': p['name'], 'unit_name': unit, 'show_unit': units.length > 1, 'count': _guess(p, unit)});
     }
     if (!mounted) return;
     await printShopLabels(context, api: _api, items: items, title: tr('Lebo za bidhaa :n', {'n': items.length}));
@@ -320,6 +335,20 @@ class _ShopLabelsScreenState extends State<ShopLabelsScreen> {
               child: ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 24), children: [
                 const T('Bidhaa zisizo na barcode ya kiwanda. Zipe namba ya duka, chapisha lebo, bandika: kisha zinaskaniwa, au unaandika namba kwenye Uza.',
                     style: TextStyle(color: mutedText, height: 1.4)),
+                const SizedBox(height: 10),
+                // v0.61.2 most medicines do have a factory barcode: link it first.
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(color: warnSoft, borderRadius: BorderRadius.circular(14)),
+                  child: const Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Icon(Icons.lightbulb_outline_rounded, size: 18, color: warnAmber),
+                    SizedBox(width: 8),
+                    Expanded(
+                      child: T('Kwanza angalia boksi: dawa nyingi zina barcode ya kiwanda ambayo bado haijaunganishwa. Gusa skana kwenye mstari wake na uiskani. Namba ya duka ni kwa zisizo na barcode kabisa.',
+                          style: TextStyle(fontSize: 12.5, color: warnAmber, height: 1.4)),
+                    ),
+                  ]),
+                ),
                 const SizedBox(height: 12),
                 TextField(
                   decoration: InputDecoration(
@@ -351,6 +380,9 @@ class _ShopLabelsScreenState extends State<ShopLabelsScreen> {
         value: on,
         onChanged: (v) => setState(() => v == true ? _picked.add(id) : _picked.remove(id)),
         controlAffinity: ListTileControlAffinity.leading,
+        secondary: codes.isEmpty
+            ? IconButton(tooltip: tr('Ina barcode? Iskani'), onPressed: () => _link(p), icon: const Icon(Icons.qr_code_scanner_rounded, color: brandGreen))
+            : null,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
         title: Text('${p['name']}', style: const TextStyle(fontWeight: FontWeight.w800)),
         subtitle: Padding(

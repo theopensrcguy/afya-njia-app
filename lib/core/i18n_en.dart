@@ -3119,4 +3119,6 @@ const en = <String, String>{
   'Hisa na bei': 'Stock and prices',
   'Picha za bidhaa': 'Product photos',
   'Mengine': 'Other',
+  'Kwanza angalia boksi: dawa nyingi zina barcode ya kiwanda ambayo bado haijaunganishwa. Gusa skana kwenye mstari wake na uiskani. Namba ya duka ni kwa zisizo na barcode kabisa.': 'Check the box first: most medicines have a factory barcode that isn\'t linked yet. Tap the scanner on its row and scan it. A shop number is for products with no barcode at all.',
+  'Ina barcode? Iskani': 'Has a barcode? Scan it',
 };
