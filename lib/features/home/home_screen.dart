@@ -17,7 +17,7 @@ import '../devices/devices_screen.dart';
 import '../billing/pay_dialog.dart';
 import '../credit/madeni_screen.dart';
 import '../customers/customers_screen.dart';
-import '../transfers/chain_screen.dart';
+import '../business/business_screen.dart';
 import '../stock/shop_labels.dart';
 import '../transfers/my_shops_screen.dart';
 import '../transfers/transfers_screen.dart';
@@ -292,7 +292,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         if (paid) await widget.session.refreshMe();
                         if (mounted) setState(() {});
                       }
-                    : () => _open(MyShopsScreen(session: widget.session)),
+                    : () => _open(BusinessScreen(session: widget.session)),
                 child: T(user.canPayOnline ? 'Lipia sasa' : 'Angalia malipo'),
               ),
           ]),
@@ -349,7 +349,7 @@ class _HomeScreenState extends State<HomeScreen> {
       label: shop,
       excludeSemantics: true,
       child: Pressable(
-        onTap: canSwitch ? () => _open(MyShopsScreen(session: widget.session)) : () {},
+        onTap: canSwitch ? () => _open(user.isOwner ? BusinessScreen(session: widget.session) : MyShopsScreen(session: widget.session)) : () {},
         child: Container(
           height: 40,
           padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -442,9 +442,11 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               ]),
               const SizedBox(height: 14),
-              if (u.hasChain) item(Icons.hub_outlined, tr('Maduka yote'), tr('Matawi yote kwa pamoja'), () => go(ChainScreen(session: s))),
-              if (u.isOwner || u.otherShops > 0)
-                item(Icons.storefront_rounded, tr('Maduka yangu'), u.otherShops > 0 ? tr('Badili duka bila kutoka') : null, () => go(MyShopsScreen(session: s))),
+              // v0.62 one place for an owner (was "Maduka yote" + "Maduka yangu"); staff in several shops keep "Maduka yangu".
+              if (u.isOwner && !u.isSaolaWorkspace)
+                item(Icons.hub_outlined, tr('Biashara yangu'), tr('Matawi, utendaji, uhamisho, umiliki'), () => go(BusinessScreen(session: s)))
+              else if (u.otherShops > 0)
+                item(Icons.storefront_rounded, tr('Maduka yangu'), tr('Badili duka bila kutoka'), () => go(MyShopsScreen(session: s))),
               item(Icons.pin_outlined, tr('Badilisha PIN'), null, () => go(ChangePinScreen(session: s))),
               if (!u.isOwner)
                 item(Icons.badge_outlined, tr('Taarifa zangu'), tr('Duka limehifadhi nini kukuhusu, na nani ameangalia'), () => go(MyProfileScreen(session: s))),
@@ -1043,9 +1045,10 @@ class _HomeScreenState extends State<HomeScreen> {
         _MoreItem('money', Icons.insights_rounded, tr('Utabiri na watu'), tr('Mwezi utafika wapi, wauzaji, zilizolala'),
             () => _open(ForecastScreen(session: widget.session))),
       // Duka na watu
-      if (u.hasChain)
-        _MoreItem('shop', Icons.hub_outlined, tr('Maduka yote'), tr('Matawi yote kwa pamoja'), () => _open(ChainScreen(session: widget.session))),
-      if (u.isOwner || u.otherShops > 0)
+      // v0.62 Biashara yangu: one place for an owner's branches.
+      if (u.isOwner && !u.isSaolaWorkspace)
+        _MoreItem('shop', Icons.hub_outlined, tr('Biashara yangu'), tr('Matawi, utendaji, uhamisho, umiliki'), () => _open(BusinessScreen(session: widget.session)))
+      else if (u.otherShops > 0)
         _MoreItem('shop', Icons.storefront_rounded, tr('Maduka yangu'), tr('Badili duka bila kutoka'), () => _open(MyShopsScreen(session: widget.session))),
       if (u.isOwner)
         _MoreItem('shop', Icons.admin_panel_settings_outlined, tr('Wafanyakazi'), tr('Toa au ondoa ruhusa, kwa muda au kudumu'),

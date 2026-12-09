@@ -16,9 +16,13 @@ import 'licence_picker.dart';
 /// without signing out. Owners can bring a shop of theirs that was registered
 /// under another number onto this one (its code and its owner's PIN).
 class MyShopsScreen extends StatefulWidget {
-  const MyShopsScreen({super.key, required this.session});
+  const MyShopsScreen({super.key, required this.session, this.embedded = false, this.hideOwned = false});
 
   final Session session;
+
+  /// v0.62 inside Biashara yangu → Matawi (no page of its own; the tree shows the owner's branches).
+  final bool embedded;
+  final bool hideOwned;
 
   @override
   State<MyShopsScreen> createState() => _MyShopsScreenState();
@@ -134,15 +138,19 @@ class _MyShopsScreenState extends State<MyShopsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(backgroundColor: pageBackground, title: const T('Maduka yangu', style: TextStyle(fontWeight: FontWeight.w800))),
-      body: _shops == null
-          ? Center(child: _error != null ? Text(_error!, style: const TextStyle(color: dangerRed)) : const AfyaLoader())
-          : ListView(padding: const EdgeInsets.fromLTRB(20, 4, 20, 24), children: [
-              const T('Maduka yote yaliyosajiliwa kwa namba yako. Unaingia mara moja kwa PIN yako, kisha unabadili duka bila kutoka.', style: TextStyle(color: mutedText)),
-              const SizedBox(height: 12),
-              // v0.60 Maduka yote: an owner of 2+ shops sees them side by side.
-              if (widget.session.user!.hasChain)
+    final loading = Center(child: _error != null ? Text(_error!, style: const TextStyle(color: dangerRed)) : const AfyaLoader());
+    final bar = AppBar(backgroundColor: pageBackground, title: const T('Maduka yangu', style: TextStyle(fontWeight: FontWeight.w800)));
+    if (_shops == null) return widget.embedded ? Padding(padding: const EdgeInsets.all(24), child: loading) : Scaffold(appBar: bar, body: loading);
+    final shown = widget.hideOwned ? _shops!.where((s) => s['role'] != 'owner').toList() : _shops!;
+    final children = <Widget>[
+              if (!widget.embedded) ...[
+                const T('Maduka yote yaliyosajiliwa kwa namba yako. Unaingia mara moja kwa PIN yako, kisha unabadili duka bila kutoka.', style: TextStyle(color: mutedText)),
+                const SizedBox(height: 12),
+              ],
+              if (widget.embedded && shown.isNotEmpty)
+                const Padding(padding: EdgeInsets.only(bottom: 8), child: T('Maduka ninayofanyia kazi', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800))),
+              // v0.60 Maduka yote: an owner of 2+ shops sees them side by side (v0.62: Biashara yangu shows it when embedded).
+              if (widget.session.user!.hasChain && !widget.embedded)
                 Container(
                   margin: const EdgeInsets.only(bottom: 14),
                   decoration: BoxDecoration(color: const Color(0xFF0E3B31), borderRadius: BorderRadius.circular(18)),
@@ -155,7 +163,7 @@ class _MyShopsScreenState extends State<MyShopsScreen> {
                     onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => ChainScreen(session: widget.session))),
                   ),
                 ),
-              for (final s in _shops!)
+              for (final s in shown)
                 Container(
                   margin: const EdgeInsets.only(bottom: 10),
                   decoration: softCard(radius: 18),
@@ -223,8 +231,9 @@ class _MyShopsScreenState extends State<MyShopsScreen> {
                 const T('Duka jipya linalosajiliwa na Saola kwa namba yako linaongezwa hapa lenyewe. Hiki ni kwa duka lako lililosajiliwa kwa namba nyingine.',
                     style: TextStyle(color: mutedText, fontSize: 12)),
               ],
-            ]),
-    );
+            ];
+    if (widget.embedded) return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children);
+    return Scaffold(appBar: bar, body: ListView(padding: const EdgeInsets.fromLTRB(20, 4, 20, 24), children: children));
   }
 }
 

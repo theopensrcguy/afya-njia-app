@@ -42,12 +42,22 @@ class _TransfersScreenState extends State<TransfersScreen> {
     _load();
   }
 
+  // v0.62 "Omba kutoka": requests asked of us and by us.
+  List<Map<String, dynamic>> _requests = [];
+
   Future<void> _load() async {
     try {
       final d = await _api.get('transfers') as Map<String, dynamic>;
+      List<Map<String, dynamic>> reqs = _requests;
+      try {
+        reqs = (((await _api.get('transfer-requests') as Map)['requests'] as List?) ?? const []).cast<Map<String, dynamic>>();
+      } on ApiException {
+        // An older server: no requests.
+      }
       if (mounted) {
         setState(() {
           _data = d;
+          _requests = reqs;
           _error = null;
         });
       }
@@ -165,11 +175,139 @@ class _TransfersScreenState extends State<TransfersScreen> {
 
   int _tab = 0; // 0 = needs me, 1 = history
 
-  Future<void> _newTransfer(List<Map<String, dynamic>> partners) async {
+  Future<void> _newTransfer(List<Map<String, dynamic>> partners, {bool ask = false}) async {
     final sent = await Navigator.of(context).push<bool>(MaterialPageRoute(
-      builder: (_) => NewTransferScreen(session: widget.session, partners: partners, canApprove: _canApprove),
+      builder: (_) => NewTransferScreen(session: widget.session, partners: partners, canApprove: _canApprove, ask: ask),
     ));
     if (sent == true && mounted) _load();
+  }
+
+  /// "Send or ask?": the two ways of Uhamisho (v0.62).
+  Future<void> _chooseWay(List<Map<String, dynamic>> partners) async {
+    final ask = await showModalBottomSheet<bool>(
+      context: context,
+      showDragHandle: true,
+      backgroundColor: Colors.white,
+      builder: (sheet) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          ListTile(
+            leading: const Icon(Icons.north_east_rounded, color: brandGreen),
+            title: const T('Tuma hisa', style: TextStyle(fontWeight: FontWeight.w800)),
+            subtitle: const T('Kutoka duka hili kwenda duka jingine'),
+            onTap: () => Navigator.of(sheet).pop(false),
+          ),
+          ListTile(
+            leading: const Icon(Icons.south_west_rounded, color: brandGreen),
+            title: const T('Omba hisa', style: TextStyle(fontWeight: FontWeight.w800)),
+            subtitle: const T('Duka jingine likutumie; wao wanaidhinisha'),
+            onTap: () => Navigator.of(sheet).pop(true),
+          ),
+          const SizedBox(height: 8),
+        ]),
+      ),
+    );
+    if (ask != null && mounted) _newTransfer(partners, ask: ask);
+  }
+
+  /// Approve a request: how much of each line to send (less is fine; 0 = not this one).
+  Future<void> _approveRequest(Map<String, dynamic> r) async {
+    final lines = ((r['lines'] as List?) ?? const []).cast<Map<String, dynamic>>();
+    final ctrls = {
+      for (final l in lines)
+        if (l['from_product_id'] != null) (l['id'] as num).toInt(): TextEditingController(text: '${[(l['quantity'] as num).toInt(), ((l['they_have'] as num?) ?? 0).toInt()].reduce((a, b) => a < b ? a : b)}'),
+    };
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (d) => AlertDialog(
+        title: Text(tr('Tuma kwa :shop', {'shop': r['to_name']})),
+        content: SingleChildScrollView(
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            T('Idadi kwa vipimo vidogo. Unaweza kutuma kidogo kuliko walichoomba; 0 = usitume hiyo.', style: const TextStyle(fontSize: 12.5, color: mutedText)),
+            const SizedBox(height: 8),
+            for (final l in lines)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                child: Row(children: [
+                  Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text('${l['name']}', style: const TextStyle(fontWeight: FontWeight.w800)),
+                      Text(
+                        l['from_product_id'] == null
+                            ? tr('Haipo kwako')
+                            : tr('Wameomba :q · una :h', {'q': l['quantity_text'], 'h': l['they_have_text'] ?? '0'}),
+                        style: TextStyle(fontSize: 12, color: l['from_product_id'] == null ? warnAmber : mutedText),
+                      ),
+                    ]),
+                  ),
+                  if (ctrls[(l['id'] as num).toInt()] != null)
+                    SizedBox(
+                      width: 80,
+                      child: TextField(controller: ctrls[(l['id'] as num).toInt()], keyboardType: TextInputType.number, textAlign: TextAlign.end),
+                    ),
+                ]),
+              ),
+          ]),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(d).pop(false), child: T('Ghairi')),
+          FilledButton(onPressed: () => Navigator.of(d).pop(true), child: T('Tuma hisa')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    await _act(
+      () => _api.post('transfer-requests/${r['id']}/approve', {
+        'lines': [for (final e in ctrls.entries) {'id': e.key, 'quantity': int.tryParse(e.value.text.trim()) ?? 0}],
+      }),
+      tr('Hisa imetumwa. Wakithibitisha, itaingia kwao.'),
+    );
+  }
+
+  Future<void> _declineRequest(Map<String, dynamic> r) async {
+    final note = await askText(context, title: tr('Kataa ombi'), label: tr('Sababu (si lazima)'), confirm: tr('Kataa'), danger: true);
+    if (note == null) return;
+    await _act(() => _api.post('transfer-requests/${r['id']}/decline', {'note': note.trim().isEmpty ? null : note.trim()}), tr('Ombi limekataliwa.'));
+  }
+
+  Widget _requestCard(Map<String, dynamic> r) {
+    final incoming = r['direction'] == 'in';
+    final lines = ((r['lines'] as List?) ?? const []).cast<Map>().map((l) => '${l['name']} ${l['quantity_text']}').join(', ');
+    return Container(
+      margin: const EdgeInsets.only(top: 10),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: incoming ? const Color(0xFFF1D9A8) : Colors.transparent, width: 1.4),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Row(children: [
+          Icon(incoming ? Icons.north_east_rounded : Icons.south_west_rounded, size: 18, color: incoming ? warnAmber : brandGreen),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(incoming ? tr(':shop wanaomba', {'shop': r['to_name']}) : tr('Umeomba kutoka :shop', {'shop': r['from_name']}),
+                style: const TextStyle(fontWeight: FontWeight.w800)),
+          ),
+        ]),
+        const SizedBox(height: 4),
+        Text(lines, style: const TextStyle(fontSize: 13)),
+        if ((r['note'] ?? '').toString().isNotEmpty) Text('“${r['note']}”', style: const TextStyle(fontSize: 12, color: mutedText)),
+        const SizedBox(height: 8),
+        Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+          if (incoming && _canApprove) ...[
+            TextButton(onPressed: () => _declineRequest(r), child: T('Kataa', style: const TextStyle(color: dangerRed))),
+            const SizedBox(width: 6),
+            FilledButton(onPressed: () => _approveRequest(r), child: T('Tuma…')),
+          ] else if (incoming)
+            T('Mmiliki au mwenye ruhusa ataidhinisha.', style: const TextStyle(fontSize: 12, color: mutedText))
+          else
+            TextButton(
+              onPressed: () => _act(() => _api.post('transfer-requests/${r['id']}/cancel', {}), tr('Ombi limeondolewa.')),
+              child: T('Ondoa'),
+            ),
+        ]),
+      ]),
+    );
   }
 
   void _shareCode(String code) {
@@ -233,7 +371,8 @@ class _TransfersScreenState extends State<TransfersScreen> {
     final incoming = transfers.where((t) => t['direction'] == 'in' && t['status'] == 'sent').toList();
     final pendingOut = transfers.where((t) => t['direction'] == 'out' && t['status'] == 'pending').toList();
     final asks = _list('links').where((l) => l['status'] == 'pending' && l['asked_by_us'] != true).toList();
-    final waiting = incoming.length + pendingOut.length + asks.length;
+    final reqs = _requests.where((r) => r['status'] == 'requested').toList();
+    final waiting = incoming.length + pendingOut.length + asks.length + reqs.length;
     final code = '${d?['shop_code'] ?? ''}';
 
     return Scaffold(
@@ -275,11 +414,11 @@ class _TransfersScreenState extends State<TransfersScreen> {
       ),
       floatingActionButton: canTransfer && partners.isNotEmpty
           ? FloatingActionButton.extended(
-              onPressed: () => _newTransfer(partners),
+              onPressed: () => _chooseWay(partners),
               backgroundColor: brandGreen,
               foregroundColor: Colors.white,
               icon: const Icon(Icons.swap_horiz_rounded),
-              label: const T('Uhamisho mpya'),
+              label: const T('Tuma / omba hisa'),
             )
           : null,
       body: d == null
@@ -307,6 +446,7 @@ class _TransfersScreenState extends State<TransfersScreen> {
                       ]),
                     ),
                   ..._linkRequests(),
+                  for (final r in reqs) _requestCard(r),
                   for (final t in incoming) _card(t, incoming: true),
                   for (final t in pendingOut) _card(t),
                 ] else ...[

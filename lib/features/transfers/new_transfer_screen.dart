@@ -13,12 +13,16 @@ import '../../models/product.dart';
 
 /// "Uhamisho mpya": which shop, which products and how many. An approver's
 /// transfer leaves at once; anyone else's waits for the owner's approval.
+///
+/// v0.62 [ask]: the other way, "Omba hisa": our products, asked of that shop;
+/// it approves and sends, and we confirm when it arrives.
 class NewTransferScreen extends StatefulWidget {
-  const NewTransferScreen({super.key, required this.session, required this.partners, required this.canApprove});
+  const NewTransferScreen({super.key, required this.session, required this.partners, required this.canApprove, this.ask = false});
 
   final Session session;
   final List<Map<String, dynamic>> partners;
   final bool canApprove;
+  final bool ask;
 
   @override
   State<NewTransferScreen> createState() => _NewTransferScreenState();
@@ -84,7 +88,15 @@ class _NewTransferScreenState extends State<NewTransferScreen> {
       _error = null;
     });
     try {
-      final r = await _api.post('transfers', {'to_pharmacy_id': _to, 'items': items, 'note': _note.text.trim().isEmpty ? null : _note.text.trim()}) as Map<String, dynamic>;
+      final note = _note.text.trim().isEmpty ? null : _note.text.trim();
+      if (widget.ask) {
+        await _api.post('transfer-requests', {'from_pharmacy_id': _to, 'items': items, 'note': note});
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('Ombi limetumwa. Wakituma, utathibitisha kupokea hapa.'))));
+        Navigator.of(context).pop(true);
+        return;
+      }
+      final r = await _api.post('transfers', {'to_pharmacy_id': _to, 'items': items, 'note': note}) as Map<String, dynamic>;
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
         content: Text(r['status'] == 'sent' ? tr('Hisa imetumwa. Wakithibitisha, itaingia kwao.') : tr('Uhamisho umeandaliwa. Unasubiri idhini ya mmiliki.')),
@@ -108,7 +120,7 @@ class _NewTransferScreenState extends State<NewTransferScreen> {
     final items = _lines.where((l) => l.base > 0).length;
     return Scaffold(
       backgroundColor: pageBackground,
-      appBar: AppBar(backgroundColor: pageBackground, title: const T('Uhamisho mpya', style: TextStyle(fontWeight: FontWeight.w800))),
+      appBar: AppBar(backgroundColor: pageBackground, title: T(widget.ask ? 'Omba hisa' : 'Uhamisho mpya', style: const TextStyle(fontWeight: FontWeight.w800))),
       // v0.48.2: the send bar stays under the thumb; the shop is a card (the dropdown overflowed with long names).
       bottomNavigationBar: SafeArea(
         child: Padding(
@@ -120,14 +132,14 @@ class _NewTransferScreenState extends State<NewTransferScreen> {
               Expanded(
                 child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(tr('Bidhaa :n', {'n': items}), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800)),
-                  T(widget.canApprove ? 'Inatoka sasa (unaidhinisha wewe)' : 'Itasubiri idhini ya mmiliki',
+                  T(widget.ask ? 'Wataidhinisha na kutuma' : (widget.canApprove ? 'Inatoka sasa (unaidhinisha wewe)' : 'Itasubiri idhini ya mmiliki'),
                       maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Color(0xFFB7D3C9), fontSize: 11.5)),
                 ]),
               ),
               FilledButton.icon(
                 onPressed: _busy || items == 0 ? null : _send,
                 icon: const Icon(Icons.send_rounded, size: 18),
-                label: T(widget.canApprove ? 'Tuma' : 'Tuma kwa idhini'),
+                label: T(widget.ask ? 'Tuma ombi' : (widget.canApprove ? 'Tuma' : 'Tuma kwa idhini')),
                 style: FilledButton.styleFrom(
                   backgroundColor: const Color(0xFF3DDC97),
                   foregroundColor: const Color(0xFF0E3B31),
@@ -141,7 +153,7 @@ class _NewTransferScreenState extends State<NewTransferScreen> {
         ),
       ),
       body: ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 24), children: [
-        _step('1', 'Kwenda duka gani?'),
+        _step('1', widget.ask ? 'Kutoka duka gani?' : 'Kwenda duka gani?'),
         LayoutBuilder(builder: (context, box) {
           final w = widget.partners.length == 1 ? box.maxWidth : (box.maxWidth - 8) / 2;
           return Wrap(spacing: 8, runSpacing: 8, children: [
