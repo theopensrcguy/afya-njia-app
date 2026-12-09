@@ -161,7 +161,7 @@ class Session extends ChangeNotifier {
       if (app is Map && app['required'] == true) appUpdate.value = Map<String, dynamic>.from(app);
       final changed = fresh.permissions.join(',') != user?.permissions.join(',') || fresh.mustChangePin != user?.mustChangePin
           || fresh.readOnly != user?.readOnly || fresh.otherShops != user?.otherShops || fresh.canPayOnline != user?.canPayOnline
-          || fresh.subscription?['status'] != user?.subscription?['status'] || fresh.isSaolaWorkspace != user?.isSaolaWorkspace;
+          || fresh.subscription?['status'] != user?.subscription?['status'] || fresh.isSaolaWorkspace != user?.isSaolaWorkspace || fresh.isWarehouse != user?.isWarehouse;
       user = fresh;
       setShopInsurers(fresh.insurers);
       setShopPaymentModes(fresh.paymentModes);

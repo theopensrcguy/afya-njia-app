@@ -18,6 +18,7 @@ import '../../core/product_photo.dart';
 import '../../core/barcode_tools.dart';
 import '../../core/net_image.dart';
 import 'shop_labels.dart';
+import 'stores_screen.dart';
 
 /// One product: what's on the shelf, how it's sold, its batches, and every
 /// change to its stock (who, when, why). Owner only.
@@ -781,6 +782,22 @@ class _ProductStockScreenState extends State<ProductStockScreen> {
               child: Text('${e.key}: ${describeStock(e.value, units)}', style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: brandGreen)),
             ),
         ]),
+        // v0.63.1 Hamisha: between the stores of this branch (whoever receives or counts).
+        if (_can(Perm.receive) || _can(Perm.adjustStock) || _can(Perm.countStock))
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              onPressed: () async {
+                final ok = await moveBetweenStores(context, api: widget.session.api, productId: widget.productId, name: '${_p!['name']}', units: units);
+                if (ok && mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('Imehamishwa.'))));
+                  _load();
+                }
+              },
+              icon: const Icon(Icons.swap_horiz_rounded),
+              label: Text(tr('Hamisha')),
+            ),
+          ),
       ],
       if (batches.isEmpty)
         const Padding(padding: EdgeInsets.only(top: 12), child: T('Hakuna batch yenye hisa.', style: TextStyle(color: mutedText))),

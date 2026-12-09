@@ -10,6 +10,8 @@ import '../../core/money.dart';
 import '../../core/permissions.dart';
 import '../../core/session.dart';
 import '../../core/smooth.dart';
+import '../../core/units.dart';
+import '../../models/product.dart';
 
 /// v0.63 Stoo: the places stock sits inside this branch.
 ///
@@ -279,6 +281,169 @@ class _StoresScreenState extends State<StoresScreen> {
             child: Text(groupDigits(q), style: const TextStyle(fontWeight: FontWeight.w800, color: brandGreen)),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// v0.63.1 "Hamisha": move one product from one store of this branch to another.
+/// Soonest-expiring first; each batch keeps its number, EXP and cost. Returns true when moved.
+Future<bool> moveBetweenStores(BuildContext context, {required ApiClient api, required int productId, required String name, required List<ProductUnit> units}) async {
+  List<Map<String, dynamic>> stores;
+  try {
+    stores = (((await api.get('stores/product/$productId') as Map)['stores'] as List?) ?? const []).map((s) => (s as Map).cast<String, dynamic>()).toList();
+  } on ApiException catch (e) {
+    if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message), backgroundColor: dangerRed));
+    return false;
+  }
+  if (stores.length < 2 || !context.mounted) return false;
+  final moved = await showModalBottomSheet<bool>(
+    context: context,
+    isScrollControlled: true,
+    showDragHandle: true,
+    backgroundColor: Colors.white,
+    shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+    builder: (_) => _MoveSheet(api: api, productId: productId, name: name, units: units, stores: stores),
+  );
+  return moved == true;
+}
+
+class _MoveSheet extends StatefulWidget {
+  const _MoveSheet({required this.api, required this.productId, required this.name, required this.units, required this.stores});
+
+  final ApiClient api;
+  final int productId;
+  final String name;
+  final List<ProductUnit> units;
+  final List<Map<String, dynamic>> stores;
+
+  @override
+  State<_MoveSheet> createState() => _MoveSheetState();
+}
+
+class _MoveSheetState extends State<_MoveSheet> {
+  late final List<ProductUnit> _units = [...widget.units]..sort((a, b) => a.baseQuantity.compareTo(b.baseQuantity));
+  // From the store holding the most; to the next one.
+  late String _from = '${(widget.stores.toList()..sort((a, b) => asInt(b['quantity']).compareTo(asInt(a['quantity'])))).first['key']}';
+  late String _to = '${widget.stores.firstWhere((s) => '${s['key']}' != _from)['key']}';
+  late ProductUnit _unit = _units.length > 1 ? _units[1] : _units.first;
+  final _qty = TextEditingController();
+  bool _saving = false;
+  String? _error;
+
+  Map<String, dynamic> _s(String key) => widget.stores.firstWhere((s) => '${s['key']}' == key);
+  int get _have => asInt(_s(_from)['quantity']);
+  int get _base => (int.tryParse(_qty.text) ?? 0) * _unit.baseQuantity;
+
+  @override
+  void dispose() {
+    _qty.dispose();
+    super.dispose();
+  }
+
+  Future<void> _pick(bool from) async {
+    final v = await pickOne<String>(context,
+        title: from ? tr('Kutoka') : tr('Kwenda'),
+        selected: from ? _from : _to,
+        options: [for (final s in widget.stores) PickOption('${s['key']}', '${s['name']}', sub: tr('ina :q', {'q': '${s['text']}'}))]);
+    if (v == null) return;
+    setState(() {
+      if (from) {
+        if (v == _to) _to = _from;
+        _from = v;
+      } else {
+        if (v == _from) _from = _to;
+        _to = v;
+      }
+      _error = null;
+    });
+  }
+
+  Future<void> _go() async {
+    if (_base < 1) return setState(() => _error = tr('Andika idadi.'));
+    if (_base > _have) return setState(() => _error = tr(':store ina :q tu.', {'store': '${_s(_from)['name']}', 'q': '${_s(_from)['text']}'}));
+    setState(() => _saving = true);
+    try {
+      await widget.api.post('stores/move', {'from': _from, 'to': _to, 'items': [{'product_id': widget.productId, 'quantity': _base}]});
+      tick();
+      if (mounted) Navigator.of(context).pop(true);
+    } on ApiException catch (e) {
+      if (mounted) setState(() => (_error = e.message, _saving = false));
+    }
+  }
+
+  Widget _box(String label, String key, bool from) {
+    final s = _s(key);
+    return Expanded(
+      child: Pressable(
+        onTap: () => _pick(from),
+        child: Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: from ? const Color(0xFFDDF3EA) : Colors.white,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: from ? brandGreen : const Color(0xFFDCE6E1), width: 1.5),
+          ),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(label, style: const TextStyle(fontSize: 12, color: mutedText)),
+            Text('${s['name']}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14.5)),
+            Text(tr('ina :q', {'q': '${s['text']}'}), style: const TextStyle(fontSize: 12, color: mutedText)),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.fromLTRB(18, 0, 18, 16 + MediaQuery.of(context).viewInsets.bottom),
+      child: SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Text(tr('Hamisha :name', {'name': widget.name}), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 12),
+          Row(children: [
+            _box(tr('Kutoka'), _from, true),
+            IconButton(
+              tooltip: tr('Geuza'),
+              onPressed: () => setState(() {
+                final f = _from;
+                _from = _to;
+                _to = f;
+              }),
+              icon: const Icon(Icons.swap_horiz_rounded, color: brandGreen),
+            ),
+            _box(tr('Kwenda'), _to, false),
+          ]),
+          const SizedBox(height: 12),
+          Row(children: [
+            Expanded(
+              child: TextField(
+                controller: _qty,
+                autofocus: true,
+                keyboardType: TextInputType.number,
+                onChanged: (_) => setState(() => _error = null),
+                decoration: InputDecoration(labelText: tr('Idadi'), border: OutlineInputBorder(borderRadius: BorderRadius.circular(12))),
+              ),
+            ),
+            const SizedBox(width: 10),
+            DropdownButton<ProductUnit>(
+              value: _unit,
+              underline: const SizedBox(),
+              items: [for (final u in _units) DropdownMenuItem(value: u, child: Text(unitLabel(u.name, 2)))],
+              onChanged: (u) => setState(() => _unit = u ?? _unit),
+            ),
+          ]),
+          const SizedBox(height: 8),
+          Text(_error ?? tr('Batch na EXP zinabaki zile zile; inayoisha kwanza inahamishwa kwanza.'),
+              style: TextStyle(fontSize: 12.5, color: _error != null ? dangerRed : mutedText)),
+          const SizedBox(height: 12),
+          FilledButton(
+            style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
+            onPressed: _saving ? null : _go,
+            child: Text(_base > 0 ? tr('Hamisha :q', {'q': describeStock(_base, _units)}) : tr('Hamisha')),
+          ),
+        ]),
       ),
     );
   }

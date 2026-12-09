@@ -4,6 +4,7 @@ import 'package:image_picker/image_picker.dart';
 
 import '../../core/api_client.dart';
 import '../../core/brand.dart';
+import '../../core/dialogs.dart';
 import '../../core/format.dart';
 import '../../core/ids.dart';
 import '../../core/money.dart';
@@ -515,6 +516,8 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
       if (_stores.isNotEmpty) ...[
         const SizedBox(height: 14),
         Text(tr('Mzigo huu umeingia wapi?'), style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: mutedText)),
+        const SizedBox(height: 2),
+        const T('Kila mstari unafuata hapa; gusa stoo kwenye mstari kuubadili au kuugawa.', style: TextStyle(fontSize: 11.5, color: mutedText)),
         const SizedBox(height: 8),
         Wrap(spacing: 8, runSpacing: 8, children: [
           for (final s in _stores)
@@ -529,7 +532,13 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
               onSelected: (_) {
                 tick();
                 UiMemory.set('receive.store', '${s['key']}');
-                setState(() => _store = '${s['key']}');
+                setState(() {
+                  _store = '${s['key']}';
+                  // Lines not changed by hand follow; one now the same as the delivery stops being "own".
+                  for (final l in _lines) {
+                    if (l.store == _store) l.store = null;
+                  }
+                });
               },
             ),
         ]),
@@ -601,6 +610,48 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
     ]);
   }
 
+  String _storeName(String key) => '${_stores.firstWhere((s) => '${s['key']}' == key, orElse: () => const {'name': ''})['name']}';
+
+  /// v0.63.1 one line to another store, or split between two ("Gawa").
+  Future<void> _pickLineStore(int i) async {
+    final l = _lines[i];
+    final now = l.store ?? _store;
+    final pick = await pickOne<String>(context,
+        title: tr(':name imeingia wapi?', {'name': l.product.name}),
+        selected: now,
+        options: [
+          for (final s in _stores) PickOption('${s['key']}', '${s['name']}', sub: s['kind'] == 'sell' ? tr('inauzwa') : tr('akiba')),
+          if (l.packs > 1) PickOption('__split', tr('Gawa: sehemu hapa, sehemu pale'), sub: tr('Mstari mmoja unakuwa miwili, batch ile ile')),
+        ]);
+    if (pick == null || !mounted) return;
+    if (pick != '__split') {
+      tick();
+      setState(() => l.store = pick == _store ? null : pick);
+      return;
+    }
+    final other = _stores.firstWhere((s) => '${s['key']}' != now, orElse: () => _stores.first);
+    final v = await askText(context,
+        title: tr('Gawa :name', {'name': l.product.name}),
+        message: tr('Kati ya :n :unit, ngapi zinaenda :store? Zilizobaki zinabaki :here.',
+            {'n': l.packs, 'unit': unitLabel(l.packName, l.packs), 'store': '${other['name']}', 'here': _storeName(now)}),
+        label: tr('Idadi (:unit)', {'unit': unitLabel(l.packName, 2)}),
+        digitsOnly: true,
+        confirm: tr('Gawa'),
+        required: true);
+    final n = int.tryParse(v ?? '');
+    if (n == null || n < 1 || !mounted) return;
+    if (n >= l.packs) {
+      setState(() => l.store = '${other['key']}' == _store ? null : '${other['key']}');
+      return;
+    }
+    tick();
+    setState(() {
+      l.packs -= n;
+      l.store ??= now == _store ? null : now;
+      _lines.insert(i + 1, l.splitOff(n, '${other['key']}'));
+    });
+  }
+
   Widget _lineCard(int i) {
     final l = _lines[i];
     final now = DateTime.now();
@@ -656,6 +707,14 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
                             bg: near ? const Color(0xFFFDF1E3) : const Color(0xFFE7F6EF), fg: near ? const Color(0xFF7A4A12) : const Color(0xFF0E5A44)),
                       ],
                       if (l.barcode != null) tag(tr('Barcode imefunzwa')),
+                      // v0.63.1 where this line went: the delivery's store until changed (green when different).
+                      if (_stores.isNotEmpty)
+                        Pressable(
+                          onTap: _saving ? null : () => _pickLineStore(i),
+                          child: tag('${_storeName(l.store ?? _store)} ▾',
+                              bg: l.store != null && l.store != _store ? brandGreen : const Color(0xFFF4EFE4),
+                              fg: l.store != null && l.store != _store ? Colors.white : const Color(0xFF6B5428)),
+                        ),
                     ]),
                   ]),
                 ),

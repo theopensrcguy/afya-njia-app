@@ -49,6 +49,7 @@ import '../settings/settings_screen.dart';
 import 'widgets/owner_home.dart';
 import 'widgets/recent_sales_card.dart';
 import 'widgets/saola_home.dart';
+import 'widgets/warehouse_home.dart';
 import 'widgets/stock_insight_card.dart';
 import '../../core/i18n.dart';
 import '../../core/account_delete.dart';
@@ -98,6 +99,9 @@ class _HomeScreenState extends State<HomeScreen> {
   /// Signed in to Saola's own workspace (v0.46.1): not a shop.
   bool get _saola => widget.session.user!.isSaolaWorkspace;
 
+  /// v0.63.1 the business ghala: never sells, so no till, shift or sales here.
+  bool get _ghala => widget.session.user!.isWarehouse;
+
   @override
   void initState() {
     super.initState();
@@ -126,7 +130,7 @@ class _HomeScreenState extends State<HomeScreen> {
   /// and send what was sold offline. Quiet: the queue screen shows the details.
   Future<void> _offline() async {
     final u = widget.session.user;
-    if (u == null || _saola || !_can(Perm.sell)) return;
+    if (u == null || _saola || u.isWarehouse || !_can(Perm.sell)) return;
     final o = OfflineSales.instance;
     await o.open(u.pharmacyId);
     o.startAutoSync(_api, () => widget.session.user?.id ?? 0);
@@ -150,7 +154,7 @@ class _HomeScreenState extends State<HomeScreen> {
       unawaited(_offline());
       await widget.session.refreshMe();
       // Saola's workspace is not a shop: no sales or shift to load (SaolaHome loads its own).
-      if (_saola) {
+      if (_saola || _ghala) {
         if (mounted) setState(() => _tick++);
         return;
       }
@@ -229,6 +233,8 @@ class _HomeScreenState extends State<HomeScreen> {
                     if (!_saola) HomeNotes(session: widget.session, refreshTick: _tick, openScreen: _openFromSettings),
                     if (_saola)
                       SaolaHome(session: widget.session, refreshTick: _tick, onSwitchShop: () => _open(MyShopsScreen(session: widget.session)))
+                    else if (_ghala)
+                      WarehouseHome(session: widget.session, refreshTick: _tick, hidden: _hidden, onOpen: _open)
                     else ...[
                     if (_shift == null) _noShiftBanner(),
                     // v0.56 sales kept on this phone while the network was away
@@ -973,11 +979,17 @@ class _HomeScreenState extends State<HomeScreen> {
         child: Row(
           children: [
             item(Icons.home_rounded, tr('Nyumbani'), null, active: true),
+            if (_ghala) ...[
+              if (_can(Perm.viewStock)) item(Icons.inventory_2_outlined, tr('Hisa'), () => _open(StockScreen(session: widget.session))),
+              item(Icons.swap_horiz_rounded, tr('Uhamisho'), () => _open(TransfersScreen(session: widget.session))),
+              item(Icons.more_horiz_rounded, tr('Zaidi'), _showMore),
+            ] else ...[
             item(Icons.receipt_long_outlined, _shopView ? tr('Mauzo') : tr('Mauzo yangu'), () => _open(SalesListScreen(session: widget.session))),
             // Stock is used every day, next to sales.
             if (_can(Perm.viewStock)) item(Icons.inventory_2_outlined, tr('Hisa'), () => _open(StockScreen(session: widget.session))),
             if (_shopView) item(Icons.account_balance_wallet_outlined, tr('Fedha'), () => _open(FinanceScreen(session: widget.session))),
             item(Icons.more_horiz_rounded, tr('Zaidi'), _showMore),
+            ],
           ],
         ),
       ),
@@ -991,18 +1003,19 @@ class _HomeScreenState extends State<HomeScreen> {
     final wide = MediaQuery.of(context).size.width >= 900;
     final items = <_MoreItem>[
       // Kila siku
-      _MoreItem('day', Icons.point_of_sale_outlined, tr('Zamu na fedha'), tr('Fungua zamu, hesabu fedha ya droo'),
-          () => _open(ShiftScreen(session: widget.session))),
-      if (_can(Perm.sellOnCredit) || _can(Perm.manageCredit))
+      if (!_ghala)
+        _MoreItem('day', Icons.point_of_sale_outlined, tr('Zamu na fedha'), tr('Fungua zamu, hesabu fedha ya droo'),
+            () => _open(ShiftScreen(session: widget.session))),
+      if (!_ghala && (_can(Perm.sellOnCredit) || _can(Perm.manageCredit)))
         _MoreItem('day', Icons.account_balance_wallet_outlined, tr('Madeni'), tr('Wanaodaiwa, malipo, kuidhinisha'),
             () => _open(MadeniScreen(session: widget.session))),
-      if (_shopView)
+      if (_shopView && !_ghala)
         _MoreItem('day', Icons.health_and_safety_outlined, tr('Madai ya bima'), tr('Bima zinadaiwa kiasi gani, taarifa za kudai'),
             () => _open(ClaimsScreen(session: widget.session))),
-      if (_can(Perm.recordExpenses))
+      if (_can(Perm.recordExpenses) && !_ghala)
         _MoreItem('day', Icons.receipt_long_outlined, tr('Matumizi'), tr('Kodi, umeme, mishahara… na yanayokuja'),
             () => _open(ExpensesInsightScreen(session: widget.session))),
-      if (_can(Perm.viewCustomers))
+      if (_can(Perm.viewCustomers) && !_ghala)
         _MoreItem('day', Icons.people_alt_outlined, tr('Wateja'), tr('Historia yao, na vikumbusho (si lazima)'),
             () => _open(CustomersScreen(session: widget.session))),
       // Hisa
@@ -1062,6 +1075,8 @@ class _HomeScreenState extends State<HomeScreen> {
       // v0.48.2: how to use the app, step by step.
       _MoreItem('shop', Icons.menu_book_rounded, tr('Mwongozo'), tr('Jinsi ya kutumia app'), () => _open(SupportScreen(session: widget.session, initialTab: 1))),
     ];
+    // v0.63.1 a ghala has no sales, so no money reports either.
+    if (_ghala) items.removeWhere((i) => i.section == 'money');
     Navigator.of(context).push(MaterialPageRoute(
       builder: (_) => _MoreScreen(items: items, onAccount: _account),
     ));

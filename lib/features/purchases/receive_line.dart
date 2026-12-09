@@ -21,7 +21,28 @@ class ReceiveLine {
     this.linkCatalogueItemId,
     this.linkVariant,
     this.barcode,
+    this.store,
   });
+
+  /// v0.63.1 the same line, for another store ("Gawa": part to the counter, part to the back).
+  ReceiveLine splitOff(int movedPacks, String toStore) => ReceiveLine(
+        chosenProduct: chosenProduct,
+        packName: packName,
+        packSize: packSize,
+        packs: movedPacks,
+        packCost: packCost,
+        batch: batch,
+        expiryYear: expiryYear,
+        expiryMonth: expiryMonth,
+        newProduct: newProduct,
+        linkCatalogueItemId: linkCatalogueItemId,
+        linkVariant: linkVariant,
+        store: toStore,
+      );
+
+  /// v0.63.1 this line's own store ('default' = the counter, or a store id);
+  /// null follows the delivery's "Mzigo huu umeingia wapi?".
+  String? store;
 
   /// Scanned on the box while receiving: the counter will know it next time.
   final String? barcode;
@@ -82,5 +103,6 @@ class ReceiveLine {
         'pack_size': packSize,
         'packs': packs,
         'pack_cost': packCost,
+        'store': ?store,
       };
 }
