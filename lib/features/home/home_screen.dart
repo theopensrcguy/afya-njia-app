@@ -18,6 +18,7 @@ import '../billing/pay_dialog.dart';
 import '../credit/madeni_screen.dart';
 import '../customers/customers_screen.dart';
 import '../transfers/chain_screen.dart';
+import '../stock/shop_labels.dart';
 import '../transfers/my_shops_screen.dart';
 import '../transfers/transfers_screen.dart';
 import '../expiry/expiry_screen.dart';
@@ -1013,6 +1014,9 @@ class _HomeScreenState extends State<HomeScreen> {
             () => _open(StockCountScreen(session: widget.session))),
       if (_can(Perm.viewStock))
         _MoreItem('stock', Icons.hourglass_bottom_rounded, tr('Muda wa kuisha'), null, () => _open(ExpiryScreen(session: widget.session))),
+      if (_can(Perm.viewStock))
+        _MoreItem('stock', Icons.qr_code_2_rounded, tr('Lebo za bidhaa'), tr('Namba za duka kwa bidhaa zisizo na barcode'),
+            () => _open(ShopLabelsScreen(session: widget.session))),
       if (_can(Perm.receive) || _can(Perm.prepareOrders))
         _MoreItem('stock', Icons.storefront_outlined, tr('Wasambazaji'), null, () => _open(SuppliersScreen(session: widget.session))),
       if (_can(Perm.viewStock) && (_can(Perm.transferStock) || _can(Perm.approveTransfers)))

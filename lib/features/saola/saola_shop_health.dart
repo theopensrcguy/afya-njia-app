@@ -5,6 +5,7 @@ import '../../core/format.dart';
 import '../../core/i18n.dart';
 import '../../core/session.dart';
 import '../../core/smooth.dart';
+import '../health/data_use_screen.dart';
 import '../health/health_widgets.dart';
 import '../health/shop_health_body.dart';
 import 'saola_parts.dart';
@@ -70,35 +71,49 @@ class _SaolaShopsHealthScreenState extends State<SaolaShopsHealthScreen> {
     final weeks = ((trn['new_per_week'] as List?) ?? const []).cast<Map<String, dynamic>>();
 
     return [
-      GridView.count(
-        crossAxisCount: 2,
-        shrinkWrap: true,
-        physics: const NeverScrollableScrollPhysics(),
-        mainAxisSpacing: 10,
-        crossAxisSpacing: 10,
-        childAspectRatio: 1.45,
-        children: [
+      tileGrid([
           TrendTile(label: tr('Maduka'), value: '${asInt(s['shops'])}',
-              sub: '● ${asInt(s['ok'])}  ● ${asInt(s['warn'])}  ● ${asInt(s['bad'])} ${tr('mabaya')}'),
+              sub: tr('sawa :a · angalia :b · mabaya :c', {'a': asInt(s['ok']), 'b': asInt(s['warn']), 'c': asInt(s['bad'])})),
           TrendTile(label: tr('Yanauza leo'), value: '${asInt(s['selling_today'])}', sub: tr(':n yametumia mfumo leo', {'n': asInt(s['active_today'])})),
           TrendTile(label: tr('Toleo jipya :v', {'v': '${(trn['rollout'] as Map?)?['latest'] ?? '—'}'}), value: '$rollPct%', bar: rollPct / 100, barColor: const Color(0xFF2F6FDB),
               sub: tr('simu :a kati ya :b zinazotumika', {'a': asInt(last?['on_latest']), 'b': asInt(last?['phones'])})),
           TrendTile(label: tr('Mauzo yaliyokaa kwenye simu'), value: '${asInt(s['offline_waiting'])}', valueColor: asInt(s['offline_waiting']) > 0 ? sWarn : null,
               sub: tr('simu :n zinahitaji kusasishwa', {'n': asInt(s['phones_old'])})),
+          // v0.61 the measured figure to quote: the average shop's data in 30 days.
+          if (s['data_avg_30d'] != null)
+            TrendTile(label: tr('Data ya duka, siku 30'), value: dataSize(asInt(s['data_avg_30d'])), sub: tr('wastani wa duka (juu kidogo ya halisi)')),
         ],
       ),
       sHeading(tr('Maduka yanayotumia mfumo, siku 30')),
       sCard(
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          SizedBox(
-            height: 90,
-            child: Stack(children: [
-              Positioned.fill(child: Sparkline(values: active, color: const Color(0xFF2F6FDB), height: 90)),
-              Positioned.fill(child: Sparkline(values: selling, color: sGood, height: 90)),
+          // v0.59.2 one scale for both lines (0 … the number of shops), so "sold" is never above "used".
+          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Column(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+              Text('${asInt(trn['shops'])}', style: const TextStyle(fontSize: 10.5, color: sMuted)),
+              const SizedBox(height: 74),
+              const Text('0', style: TextStyle(fontSize: 10.5, color: sMuted)),
             ]),
-          ),
-          const SizedBox(height: 6),
-          Text('— ${tr('yametumia')}   — ${tr('yameuza')} · ${tr('kati ya maduka :n', {'n': asInt(trn['shops'])})}', style: const TextStyle(fontSize: 11.5, color: sMuted)),
+            const SizedBox(width: 6),
+            Expanded(
+              child: SizedBox(
+                height: 100,
+                child: Stack(children: [
+                  Positioned.fill(child: Sparkline(values: active, color: const Color(0xFF2F6FDB), height: 100, max: asInt(trn['shops']))),
+                  Positioned.fill(child: Sparkline(values: selling, color: sGood, height: 100, max: asInt(trn['shops']))),
+                ]),
+              ),
+            ),
+          ]),
+          const SizedBox(height: 8),
+          Wrap(spacing: 14, runSpacing: 4, children: [
+            _key(const Color(0xFF2F6FDB), tr('yametumia (leo :n)', {'n': active.isEmpty ? 0 : active.last})),
+            _key(sGood, tr('yameuza (leo :n)', {'n': selling.isEmpty ? 0 : selling.last})),
+            Text(tr('kati ya maduka :n', {'n': asInt(trn['shops'])}), style: const TextStyle(fontSize: 11.5, color: sMuted)),
+          ]),
+          const SizedBox(height: 4),
+          Text(tr('Yametumia = yamefungua mfumo siku hiyo. Yameuza = yameandika angalau mauzo moja. Leo bado haijaisha.'),
+              style: const TextStyle(fontSize: 11.5, color: sMuted)),
         ]),
       ),
       if (weeks.isNotEmpty) ...[
@@ -157,6 +172,7 @@ class _SaolaShopsHealthScreenState extends State<SaolaShopsHealthScreen> {
                           if (asInt(r['errors_24h']) > 0) tr('hitilafu :n', {'n': asInt(r['errors_24h'])}),
                           tr('simu :a/:b', {'a': asInt(r['phones_active']), 'b': asInt(r['phones'])}),
                           if (asInt(r['offline_waiting']) > 0) tr('bila mtandao :n', {'n': asInt(r['offline_waiting'])}),
+                          if (asInt(r['data_30d']) > 0) tr('data :a', {'a': dataSize(asInt(r['data_30d']))}),
                         ].join(' · '),
                         style: const TextStyle(fontSize: 11.5, color: sMuted),
                       ),
@@ -170,6 +186,12 @@ class _SaolaShopsHealthScreenState extends State<SaolaShopsHealthScreen> {
         ),
     ];
   }
+
+  Widget _key(Color c, String label) => Row(mainAxisSize: MainAxisSize.min, children: [
+        Container(width: 14, height: 3, decoration: BoxDecoration(color: c, borderRadius: BorderRadius.circular(2))),
+        const SizedBox(width: 5),
+        Text(label, style: const TextStyle(fontSize: 11.5, color: sInk, fontWeight: FontWeight.w600)),
+      ]);
 
   void _open(int id, String name) => Navigator.of(context).push(MaterialPageRoute(builder: (_) => SaolaShopHealthScreen(session: widget.session, id: id, name: name)));
 }

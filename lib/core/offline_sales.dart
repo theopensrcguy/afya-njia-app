@@ -146,15 +146,20 @@ class OfflineSales extends ChangeNotifier {
     final t = q.trim().toLowerCase();
     if (t.isEmpty) return const [];
     final code = t.replaceAll(RegExp(r'[^0-9a-z]'), '');
+    // v0.61 "17" or "N-17": the shop's own number, first in the list.
+    final number = int.tryParse(RegExp(r'^\s*(?:n\s*-?\s*)?(\d{1,5})\s*$', caseSensitive: false).firstMatch(t)?.group(1) ?? '');
     final taken = _taken;
     final hits = <Product>[];
     for (final j in _catalogue) {
-      final codes = ((j['barcodes'] as List?) ?? const []).map((b) => '${(b as Map)['code']}'.toLowerCase());
-      final match = '${j['name']}'.toLowerCase().contains(t) ||
+      final list = ((j['barcodes'] as List?) ?? const []).cast<Map>();
+      final codes = list.map((b) => '${b['code']}'.toLowerCase());
+      final numbered = number != null && list.any((b) => (b['number'] as num?)?.toInt() == number);
+      final match = numbered ||
+          '${j['name']}'.toLowerCase().contains(t) ||
           '${j['brand_name'] ?? ''}'.toLowerCase().contains(t) ||
           '${j['generic_name'] ?? ''}'.toLowerCase().contains(t) ||
           (code.length >= 4 && codes.contains(code));
-      if (match) hits.add(_product(j, taken));
+      if (match) numbered ? hits.insert(0, _product(j, taken)) : hits.add(_product(j, taken));
       if (hits.length >= limit) break;
     }
     return hits;

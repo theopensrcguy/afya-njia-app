@@ -17,6 +17,7 @@ import '../bulk/bulk_entry_screen.dart';
 import '../orders/reorder_screen.dart';
 import '../purchases/receive_screen.dart';
 import 'deletions_screen.dart';
+import 'shop_labels.dart';
 import 'product_stock_screen.dart';
 import 'rafu_view.dart';
 import 'stock_count_screen.dart';
@@ -404,6 +405,9 @@ class _StockScreenState extends State<StockScreen> {
           const SizedBox(width: 8),
         ],
         _square(Icons.delete_sweep_outlined, tr('Maombi ya kufuta hisa'), () => _push(DeletionsScreen(session: widget.session)), badge: _deletions),
+        const SizedBox(width: 8),
+        // v0.61 Lebo: shop numbers and stickers for products with no barcode.
+        _square(Icons.qr_code_2_rounded, tr('Lebo za bidhaa'), () => _push(ShopLabelsScreen(session: widget.session))),
         const SizedBox(width: 8),
         _square(Icons.ios_share_rounded, tr('Pakua hisa (PDF / Excel)'), _export),
       ]),

@@ -17,6 +17,7 @@ import '../../core/i18n.dart';
 import '../../core/product_photo.dart';
 import '../../core/barcode_tools.dart';
 import '../../core/net_image.dart';
+import 'shop_labels.dart';
 
 /// One product: what's on the shelf, how it's sold, its batches, and every
 /// change to its stock (who, when, why). Owner only.
@@ -105,6 +106,28 @@ class _ProductStockScreenState extends State<ProductStockScreen> {
     final ok = await linkOrMoveBarcode(context,
         api: _api, code: code, productId: widget.productId, productName: widget.name, unitName: unit == null || unit.isEmpty ? null : unit);
     if (ok) _loadCodes();
+  }
+
+  /// v0.61 No barcode from the factory: the shop's own number, then stickers.
+  Future<void> _makeShopCode() async {
+    final units = _units..sort((a, b) => a.baseQuantity.compareTo(b.baseQuantity));
+    final unit = await pickLabelUnit(context, units, widget.name);
+    if (unit == null || !mounted) return;
+    final c = await makeShopCode(context, api: _api, productId: widget.productId, unit: unit.isEmpty ? null : unit);
+    if (c == null || !mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('Namba ya duka: :n. Andika :d kwenye Uza, au skani lebo.', {'n': c['label'], 'd': c['number']}))));
+    _loadCodes();
+    await _printLabels(c['unit_name'] as String?);
+  }
+
+  Future<void> _printLabels(String? unit) async {
+    final units = _units;
+    final onHand = asInt((_p ?? const {})['on_hand']);
+    final pack = units.where((u) => u.name == unit).map((u) => u.baseQuantity).firstOrNull ?? 1;
+    await printShopLabels(context, api: _api, title: tr('Lebo za :name', {'name': widget.name}), items: [
+      {'product_id': widget.productId, 'name': widget.name, 'unit_name': unit, 'show_unit': units.length > 1, 'count': (onHand / (pack < 1 ? 1 : pack)).ceil().clamp(1, 48)},
+    ]);
+    _loadCodes();
   }
 
   Future<void> _removeCode(Map<String, dynamic> b) async {
@@ -458,6 +481,16 @@ class _ProductStockScreenState extends State<ProductStockScreen> {
           padding: EdgeInsets.only(top: 4),
           child: T('Hakuna bado. Skani boksi lake: ikiskaniwa kaunta, bidhaa hii inafunguka yenyewe.', style: TextStyle(color: mutedText, fontSize: 13)),
         ),
+      // v0.61 No barcode on the pack: the shop makes one.
+      if (_codes!['can_make_code'] == true && !list.any((b) => b['number'] != null))
+        Padding(
+          padding: const EdgeInsets.only(top: 10),
+          child: OutlinedButton.icon(
+            onPressed: _makeShopCode,
+            icon: const Icon(Icons.qr_code_2_rounded, size: 18),
+            label: const T('Haina barcode? Tengeneza namba ya duka'),
+          ),
+        ),
       for (final b in list)
         Container(
           margin: const EdgeInsets.only(top: 8),
@@ -467,6 +500,14 @@ class _ProductStockScreenState extends State<ProductStockScreen> {
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Row(children: [
+                  if (b['number'] != null) ...[
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
+                      decoration: BoxDecoration(color: infoSoft, borderRadius: BorderRadius.circular(99)),
+                      child: Text('N-${b['number']}', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: infoBlue)),
+                    ),
+                    const SizedBox(width: 6),
+                  ],
                   Flexible(
                     child: Text('${b['code']}',
                         maxLines: 1, overflow: TextOverflow.ellipsis,
@@ -490,6 +531,8 @@ class _ProductStockScreenState extends State<ProductStockScreen> {
                 ),
               ]),
             ),
+            if (b['number'] != null)
+              IconButton(tooltip: tr('Chapisha lebo'), onPressed: () => _printLabels(b['unit_name'] as String?), icon: const Icon(Icons.print_rounded, color: brandGreen)),
             if (b['can_remove'] == true)
               IconButton(
                 tooltip: tr('Ondoa'),

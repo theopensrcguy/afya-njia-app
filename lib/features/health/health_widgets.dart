@@ -72,26 +72,30 @@ class _RingPainter extends CustomPainter {
 
 /// A small trend line through some numbers.
 class Sparkline extends StatelessWidget {
-  const Sparkline({super.key, required this.values, required this.color, this.height = 28});
+  const Sparkline({super.key, required this.values, required this.color, this.height = 28, this.max});
 
   final List<num> values;
   final Color color;
   final double height;
 
+  /// v0.59.2 the top of the scale; give two lines the same [max] so they compare.
+  final num? max;
+
   @override
-  Widget build(BuildContext context) => SizedBox(height: height, width: double.infinity, child: CustomPaint(painter: _SparkPainter(values, color)));
+  Widget build(BuildContext context) => SizedBox(height: height, width: double.infinity, child: CustomPaint(painter: _SparkPainter(values, color, max)));
 }
 
 class _SparkPainter extends CustomPainter {
-  _SparkPainter(this.v, this.color);
+  _SparkPainter(this.v, this.color, this.top);
 
   final List<num> v;
   final Color color;
+  final num? top;
 
   @override
   void paint(Canvas canvas, Size size) {
     if (v.length < 2) return;
-    final max = v.fold<num>(1, (a, b) => b > a ? b : a).toDouble();
+    final max = (top ?? v.fold<num>(1, (a, b) => b > a ? b : a)).toDouble().clamp(1, double.infinity);
     final path = Path();
     for (var i = 0; i < v.length; i++) {
       final x = i * size.width / (v.length - 1);
@@ -244,7 +248,7 @@ class TrendTile extends StatelessWidget {
                 child: LinearProgressIndicator(value: bar!.clamp(0, 1), minHeight: 7, backgroundColor: const Color(0xFFEEF3F1), color: barColor ?? sGood),
               ),
             ),
-          if (sub != null) Text(sub!, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11.5, color: sMuted)),
+          if (sub != null) Padding(padding: const EdgeInsets.only(top: 2), child: Text(sub!, style: const TextStyle(fontSize: 11.5, color: sMuted))),
         ]),
       );
 }
@@ -262,3 +266,19 @@ String agoText(dynamic iso) {
   final d = DateTime.tryParse('${iso ?? ''}');
   return d == null ? '—' : timeAgo(d.toLocal());
 }
+
+/// v0.59.1 Tiles two to a row, each row as tall as its tallest tile, so long
+/// labels or large text never overflow (a GridView has a fixed height).
+Widget tileGrid(List<Widget> tiles, {double gap = 10}) => Column(children: [
+      for (var i = 0; i < tiles.length; i += 2)
+        Padding(
+          padding: EdgeInsets.only(bottom: i + 2 < tiles.length ? gap : 0),
+          child: IntrinsicHeight(
+            child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Expanded(child: tiles[i]),
+              SizedBox(width: gap),
+              Expanded(child: i + 1 < tiles.length ? tiles[i + 1] : const SizedBox()),
+            ]),
+          ),
+        ),
+    ]);

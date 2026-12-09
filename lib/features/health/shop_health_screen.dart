@@ -7,6 +7,7 @@ import '../../core/money.dart';
 import '../../core/session.dart';
 import '../../core/smooth.dart';
 import '../saola/saola_parts.dart';
+import 'data_use_screen.dart';
 import 'shop_health_body.dart';
 
 /// v0.59 Afya ya duka (owner): the shop's phones, staff, sales held offline,
@@ -69,10 +70,27 @@ class _ShopHealthScreenState extends State<ShopHealthScreen> {
           ? Center(child: _error == null ? const CircularProgressIndicator() : Padding(padding: const EdgeInsets.all(24), child: Text(_error!, textAlign: TextAlign.center)))
           : RefreshIndicator(
               onRefresh: _load,
-              child: ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 40), children: staggered([...shopHealthBody(h, owner: true), ..._activity()])),
+              child: ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 40), children: staggered([...shopHealthBody(h, owner: true), _dataTile(), ..._activity()])),
             ),
     );
   }
+
+  /// v0.61 Data ya mtandao: how much data the shop's phones use.
+  Widget _dataTile() => Padding(
+        padding: const EdgeInsets.only(top: 12),
+        child: Material(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(20),
+          child: ListTile(
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+            leading: const Icon(Icons.data_usage_rounded, color: sGood),
+            title: const T('Data ya mtandao', style: TextStyle(fontWeight: FontWeight.w800)),
+            subtitle: const T('Simu hii na kila kifaa hutumia kiasi gani'),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => DataUseScreen(session: widget.session))),
+          ),
+        ),
+      );
 
   static const _icons = {
     'signin': Icons.key_rounded, 'void': Icons.undo_rounded, 'discount': Icons.percent_rounded, 'price': Icons.sell_outlined,
