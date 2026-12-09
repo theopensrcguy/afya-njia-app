@@ -30,11 +30,25 @@ const _tanzania = LatLng(-6.37, 34.89);
 TileLayer osmTiles() => TileLayer(urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', userAgentPackageName: 'tz.co.saola.afyanjia');
 
 /// OpenStreetMap's credit, required on every map that shows its tiles.
-Widget osmCredit() => RichAttributionWidget(
-      showFlutterMapAttribution: false,
-      attributions: [
-        TextSourceAttribution('OpenStreetMap', onTap: () => launchUrl(Uri.parse('https://www.openstreetmap.org/copyright'))),
-      ],
+/// v0.59.19 our own small label (flutter_map 8.3 deprecated RichAttributionWidget),
+/// so a future flutter_map release can't take it away.
+Widget osmCredit() => Align(
+      alignment: Alignment.bottomRight,
+      child: Padding(
+        padding: const EdgeInsets.all(4),
+        child: Material(
+          color: const Color(0xE6FFFFFF),
+          borderRadius: BorderRadius.circular(6),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(6),
+            onTap: () => launchUrl(Uri.parse('https://www.openstreetmap.org/copyright')),
+            child: const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+              child: Text('© OpenStreetMap', style: TextStyle(fontSize: 10.5, color: _muted)),
+            ),
+          ),
+        ),
+      ),
     );
 
 class ShopPlace {
