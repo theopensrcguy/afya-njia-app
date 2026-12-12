@@ -419,8 +419,13 @@ class _CounterScreenState extends State<CounterScreen> {
         title: const T('Toka kwenye mauzo?'),
         content: Text(tr('Kikapu kina bidhaa :item_count. Zitaondolewa.', {'item_count': _cart.itemCount})),
         actions: [
-          TextButton(onPressed: () => Navigator.of(context).pop(false), child: const T('Hapana')),
-          FilledButton(onPressed: () => Navigator.of(context).pop(true), child: const T('Toka')),
+          // v0.66.7 plain words: this leaves the sale, it does not sign anyone out
+          TextButton(onPressed: () => Navigator.of(context).pop(false), child: const T('Endelea kuuza')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: const Color(0xFFB42318)),
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const T('Ondoa na utoke'),
+          ),
         ],
       ),
     );

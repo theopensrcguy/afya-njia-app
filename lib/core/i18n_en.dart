@@ -3402,4 +3402,6 @@ const en = <String, String>{
   'Kingine': 'Another',
   'Shiriki na wateja kwenye WhatsApp →': 'Share with customers on WhatsApp →',
   'Ficha kwa leo': 'Hide for today',
+  'Endelea kuuza': 'Keep selling',
+  'Ondoa na utoke': 'Clear and leave',
 };
