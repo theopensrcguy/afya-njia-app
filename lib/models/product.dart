@@ -18,6 +18,8 @@ class ProductUnit {
         price: json['price'] as int,
       );
 
+  Map<String, dynamic> toJson() => {'id': id, 'name': name, 'base_quantity': baseQuantity, 'price': price};
+
   bool sameAs(ProductUnit other) => id != null ? id == other.id : name == other.name;
 }
 
@@ -113,6 +115,26 @@ class Product {
         doseKind: json['dose_kind'] as String?,
         doseCalc: (json['dose_calc'] as Map?)?.cast<String, dynamic>(),
       );
+
+  /// v0.66.11 For a saved cart: the product as it was, used if the phone is offline when it's reopened.
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'name': name,
+        'base_unit': baseUnit,
+        'unit_price': unitPrice,
+        'on_hand': onHand,
+        'low_stock': lowStock,
+        'next_expiry': nextExpiry?.toIso8601String(),
+        'units': [for (final u in units) u.toJson()],
+        'photo_url': photoUrl,
+        'form': form,
+        'rx_class': rxClass,
+        'usual_dose': usualDose,
+        'takes_dose': takesDose,
+        'dose_mode': doseMode,
+        'dose_kind': doseKind,
+        'dose_calc': doseCalc,
+      };
 
   /// An older server sends no units: sell by the base unit at the base price.
   static List<ProductUnit> _units(Map<String, dynamic> json) {

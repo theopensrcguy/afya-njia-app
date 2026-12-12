@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 
+import '../../core/i18n.dart';
 import '../../core/ids.dart';
+import '../../core/money.dart';
 import '../../core/format.dart' show shopPayKeys;
 import '../../models/product.dart';
 import 'dose.dart';
@@ -419,6 +421,72 @@ class Cart extends ChangeNotifier {
     uncertain = false;
     saleId = randomId();
     notifyListeners();
+  }
+
+  // ------------------------------------------------------------ v0.66.11 saved carts
+
+  /// The basket as it is, to keep on the phone ("Weka kando", or left the screen).
+  /// A prescription photo is not kept (it can be big): it is asked for again.
+  Map<String, dynamic> toSaved() => {
+        'lines': [
+          for (final l in _lines.values) {'product': l.product.toJson(), 'unit_id': l.unit.id, 'unit_name': l.unit.name, 'unit_price': l.unit.price, 'qty': l.quantity},
+        ],
+        'discount': discount,
+        'payment': paymentMethod,
+        'customer': customer,
+        'insurance': insurance,
+        'med': {
+          for (final e in _med.entries)
+            if (_lines.containsKey(e.key))
+              '${e.key}': {'dose': e.value.dose?.toJson(), 'auto': e.value.auto, 'rx': e.value.rx, 'photo': e.value.photo != null},
+        },
+      };
+
+  /// Put a saved basket back. [now]: the products as they are now (null = no
+  /// network: as they were saved). Returns what changed since it was saved,
+  /// one line each, for the person to see before charging.
+  List<String> restoreSaved(Map<String, dynamic> saved, Map<int, Product>? now) {
+    clear();
+    final changes = <String>[];
+    final meds = ((saved['med'] as Map?) ?? const {}).cast<String, dynamic>();
+    for (final raw in ((saved['lines'] as List?) ?? const [])) {
+      final l = (raw as Map).cast<String, dynamic>();
+      final was = Product.fromJson((l['product'] as Map).cast<String, dynamic>());
+      final p = now == null ? was : now[was.id];
+      if (p == null) {
+        changes.add(tr(':name haiuzwi tena hapa: imeondolewa.', {'name': was.name}));
+        continue;
+      }
+      final uid = l['unit_id'] as int?;
+      final unit = p.units.firstWhere((u) => uid != null ? u.id == uid : u.name == l['unit_name'], orElse: () => p.defaultUnit);
+      final oldPrice = (l['unit_price'] as num?)?.toInt() ?? unit.price;
+      if (now != null && unit.price != oldPrice) {
+        changes.add(tr(':name: bei sasa :a (ilikuwa :b).', {'name': p.name, 'a': groupDigits(unit.price), 'b': groupDigits(oldPrice)}));
+      }
+      final want = (l['qty'] as num).toInt();
+      final max = maxOf(p, unit);
+      if (max <= 0) {
+        changes.add(tr(':name imekwisha: imeondolewa.', {'name': p.name}));
+        continue;
+      }
+      if (want > max) changes.add(tr(':name: zimebaki :a tu, kikapu kilikuwa na :b.', {'name': p.name, 'a': max, 'b': want}));
+      _lines[p.id] = CartLine(p, unit, want.clamp(1, max));
+      final m = (meds['${p.id}'] as Map?)?.cast<String, dynamic>();
+      if (m != null && isMedicine(p)) {
+        final med = LineMed(dose: m['dose'] == null ? null : Dose.fromJson((m['dose'] as Map).cast<String, dynamic>()), auto: m['auto'] == true);
+        med.rx.addAll(((m['rx'] as Map?) ?? const {}).map((k, v) => MapEntry('$k', '$v')));
+        _med[p.id] = med;
+        if (m['photo'] == true) changes.add(tr(':name: piga picha ya cheti tena.', {'name': p.name}));
+      }
+    }
+    discount = (saved['discount'] as num?)?.toInt() ?? 0;
+    final pay = saved['payment'] as String?;
+    if (pay != null && allowedMethods.contains(pay)) paymentMethod = pay;
+    customer = (saved['customer'] as Map?)?.cast<String, dynamic>();
+    insurance = ((saved['insurance'] as Map?) ?? const {}).map((k, v) => MapEntry('$k', '$v'));
+    _clampDiscount();
+    notifyListeners();
+    return changes;
   }
 
   /// The body for POST /api/sales. [withPrices] (v0.56, a sale kept offline):

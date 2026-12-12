@@ -154,7 +154,11 @@ class _BusinessScreenState extends State<BusinessScreen> {
             if (tree['warehouse'] is Map) _warehouse((tree['warehouse'] as Map).cast<String, dynamic>()),
             for (final b in branches) ...[
               _branch(b),
-              if (b['offer'] != null) _pendingOffer(b),
+              AnimatedSize(
+                duration: Motion.of(context, Motion.base),
+                alignment: Alignment.topCenter,
+                child: b['offer'] != null ? _pendingOffer(b) : b['offer_ended'] != null ? _endedOffer(b) : const SizedBox(width: double.infinity),
+              ),
             ],
           ]),
         ),
@@ -272,32 +276,138 @@ class _BusinessScreenState extends State<BusinessScreen> {
     }
   }
 
+  // v0.66.10 a handover as it goes in real life: waiting (send again, change
+  // number, stop), and how it ended when it didn't happen, until "Sawa".
+  Widget _offerBox({required Color bg, required Color fg, required IconData icon, required String title, required String sub, required List<Widget> actions}) =>
+      Container(
+        width: double.infinity,
+        margin: const EdgeInsets.fromLTRB(26, 2, 0, 10),
+        padding: const EdgeInsets.fromLTRB(14, 12, 10, 8),
+        decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(14)),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            Icon(icon, size: 18, color: fg),
+            const SizedBox(width: 8),
+            Expanded(child: Text(title, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: fg))),
+          ]),
+          Padding(
+            padding: const EdgeInsets.only(left: 26, top: 2),
+            child: Text(sub, style: TextStyle(fontSize: 12.5, color: fg.withValues(alpha: .8), height: 1.35)),
+          ),
+          if (actions.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(left: 18, top: 6),
+              child: Wrap(spacing: 4, runSpacing: 0, crossAxisAlignment: WrapCrossAlignment.center, children: actions),
+            ),
+        ]),
+      );
+
   Widget _pendingOffer(Map<String, dynamic> b) {
     final o = (b['offer'] as Map).cast<String, dynamic>();
-    return Container(
-      margin: const EdgeInsets.fromLTRB(26, 0, 0, 8),
-      padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
-      decoration: BoxDecoration(color: infoSoft, borderRadius: BorderRadius.circular(12)),
-      child: Row(children: [
-        Expanded(
-          child: Text(tr('Inasubiri :name akubali umiliki · mpaka :d', {'name': o['to_name'], 'd': _date(o['expires_at'])}),
-              style: const TextStyle(fontSize: 12.5, color: infoBlue, fontWeight: FontWeight.w600)),
-        ),
-        TextButton(onPressed: () => _changeOfferPhone(o), child: Text(tr('Badili namba'))),
-        TextButton(
-          onPressed: () async {
-            try {
-              await _api.delete('business/offers/${o['id']}');
-              _toast(tr('Pendekezo limeondolewa.'));
-              _load();
-            } on ApiException catch (e) {
-              _toast(e.message);
-            }
-          },
-          child: const T('Ondoa'),
-        ),
-      ]),
+    final days = asInt(o['days_left']);
+    return _offerBox(
+      bg: infoSoft,
+      fg: infoBlue,
+      icon: Icons.hourglass_top_rounded,
+      title: tr('Inamsubiri :name akubali', {'name': o['to_name']}),
+      sub: [
+        '${o['phone_hint'] ?? o['to_phone']}',
+        days == 1 ? tr('imebaki siku 1') : tr('imebaki siku :n', {'n': days}),
+        tr('mpaka :d', {'d': _date(o['expires_at'])}),
+      ].join(' · '),
+      actions: [
+        FilledButton(onPressed: () => _resendOffer(o, b, expired: false), style: _smallBtn, child: const T('Tuma tena')),
+        TextButton(onPressed: () => _changeOfferPhone(o), child: const T('Badili namba')),
+        TextButton(onPressed: () => _stopOffer(o, b), style: TextButton.styleFrom(foregroundColor: dangerRed), child: const T('Sitisha')),
+      ],
     );
+  }
+
+  Widget _endedOffer(Map<String, dynamic> b) {
+    final o = (b['offer_ended'] as Map).cast<String, dynamic>();
+    final dismiss = TextButton(onPressed: () => _dismissOffer(o), child: const T('Sawa'));
+    final stillYours = tr('Duka bado ni lako. Hakuna kilichobadilika.');
+    return switch (o['state']) {
+      'declined' => _offerBox(
+          bg: dangerSoft,
+          fg: dangerRed,
+          icon: Icons.close_rounded,
+          title: tr(':name amekataa · :d', {'name': o['to_name'], 'd': _date(o['at'])}),
+          sub: stillYours,
+          actions: [
+            FilledButton(onPressed: () => _handoverAgain(b, o), style: _smallBtn, child: const T('Mpe mtu mwingine')),
+            dismiss,
+          ],
+        ),
+      'expired' => _offerBox(
+          bg: warnSoft,
+          fg: warnAmber,
+          icon: Icons.timer_off_outlined,
+          title: tr('Muda umeisha · :d', {'d': _date(o['at'])}),
+          sub: tr(':name hakukubali ndani ya siku 7. Duka bado ni lako.', {'name': o['to_name']}),
+          actions: [
+            FilledButton(onPressed: () => _resendOffer(o, b, expired: true), style: _smallBtn, child: const T('Tuma tena')),
+            TextButton(onPressed: () => _handoverAgain(b, o), child: const T('Mtu mwingine')),
+            dismiss,
+          ],
+        ),
+      _ => _offerBox(
+          bg: const Color(0xFFF1F4F3),
+          fg: kMuted,
+          icon: Icons.do_not_disturb_on_outlined,
+          title: tr('Umesitisha makabidhiano · :d', {'d': _date(o['at'])}),
+          sub: tr(':name ameshajulishwa kwa SMS. Ipo pia kwenye Historia.', {'name': o['to_name']}),
+          actions: [dismiss],
+        ),
+    };
+  }
+
+  static final _smallBtn = FilledButton.styleFrom(visualDensity: VisualDensity.compact, padding: const EdgeInsets.symmetric(horizontal: 14));
+
+  Future<void> _offerCall(Future<dynamic> Function() call, String done) async {
+    try {
+      await call();
+      _toast(done);
+      _load();
+    } on ApiException catch (e) {
+      _toast(e.message);
+    }
+  }
+
+  /// Still waiting: a fresh link to the same number. Expired: 7 more days, with the PIN.
+  Future<void> _resendOffer(Map<String, dynamic> o, Map<String, dynamic> b, {required bool expired}) async {
+    if (!expired) {
+      return _offerCall(() => _api.post('business/offers/${o['id']}/resend', {}), tr('Kiungo kipya kimetumwa kwa :phone.', {'phone': o['phone_hint'] ?? ''}));
+    }
+    final pin = await askPin(context,
+        title: tr('Tuma tena kwa :name', {'name': o['to_name']}), message: tr('Atapata kiungo kipya cha siku 7. Weka PIN yako kuthibitisha.'));
+    if (pin == null) return;
+    await _offerCall(() => _api.post('business/offers/${o['id']}/resend', {'pin': pin}), tr('Imetumwa tena. Ana siku 7.'));
+  }
+
+  Future<void> _stopOffer(Map<String, dynamic> o, Map<String, dynamic> b) async {
+    final ok = await confirmDialog(context,
+        title: tr('Sitisha makabidhiano?'),
+        message: tr(':shop inabaki yako. Kiungo alichopewa :name kitaacha kufanya kazi, na atapata SMS kumjulisha.', {'shop': b['name'], 'name': o['to_name']}),
+        confirm: tr('Ndiyo, sitisha'),
+        danger: true);
+    if (ok != true) return;
+    await _offerCall(() => _api.delete('business/offers/${o['id']}'), tr('Makabidhiano yamesitishwa. :shop bado ni yako.', {'shop': b['name']}));
+  }
+
+  Future<void> _dismissOffer(Map<String, dynamic> o) async {
+    try {
+      await _api.post('business/offers/${o['id']}/dismiss', {});
+      _load();
+    } on ApiException catch (e) {
+      _toast(e.message);
+    }
+  }
+
+  /// "Mpe mtu mwingine": the handover form again; the old notice goes once it's sent.
+  Future<void> _handoverAgain(Map<String, dynamic> b, Map<String, dynamic> o) async {
+    final sent = await Navigator.of(context).push<bool>(MaterialPageRoute(builder: (_) => HandoverScreen(api: _api, branch: b)));
+    if (sent == true) _load();
   }
 
   /// v0.65 wrong number: send it to the right one; the old link stops working.

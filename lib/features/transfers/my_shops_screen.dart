@@ -7,6 +7,7 @@ import '../../core/i18n.dart';
 import '../../core/loader.dart';
 import '../../core/location_picker.dart';
 import '../../core/session.dart';
+import '../../core/smooth.dart';
 import '../billing/pay_dialog.dart';
 import 'chain_screen.dart';
 import 'licence_picker.dart';
@@ -276,26 +277,51 @@ class _AddShopDialogState extends State<_AddShopDialog> {
 
   @override
   Widget build(BuildContext context) {
+    // v0.66.9 fields with room between them, no 0/4 counter, Add only when both are filled
+    final ready = _code.text.trim().length >= 3 && _pin.text.length == 4 && !_busy;
     return AlertDialog(
       title: const T('Ongeza duka langu jingine'),
       content: SingleChildScrollView(
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          const T('Duka lako lililosajiliwa kwa namba nyingine. Kuthibitisha ni lako: namba ya duka hilo na PIN ya mmiliki wake. Litahamia namba yako na PIN yako; namba ile nyingine itaachwa huru. Maduka yako yataweza kuhamishiana hisa moja kwa moja.',
-              style: TextStyle(fontSize: 13, color: mutedText)),
-          TextField(controller: _code, textCapitalization: TextCapitalization.characters, decoration: InputDecoration(labelText: tr('Namba ya duka'))),
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const T('Kwa duka lako lililosajiliwa kwa namba nyingine. Litahamia namba yako na PIN yako, kisha maduka yako yataweza kuhamishiana hisa.',
+              style: TextStyle(fontSize: 13.5, color: mutedText, height: 1.4)),
+          const SizedBox(height: 18),
+          TextField(
+            controller: _code,
+            textCapitalization: TextCapitalization.characters,
+            textInputAction: TextInputAction.next,
+            onChanged: (_) => setState(() {}),
+            decoration: InputDecoration(labelText: tr('Namba ya duka hilo'), prefixIcon: const Icon(Icons.storefront_outlined), helperText: tr('Inaonekana kwenye Mipangilio ya duka hilo.')),
+          ),
+          const SizedBox(height: 14),
           TextField(
             controller: _pin,
             obscureText: true,
             keyboardType: TextInputType.number,
             maxLength: 4,
-            decoration: InputDecoration(labelText: tr('PIN ya mmiliki wa duka hilo')),
+            onChanged: (_) => setState(() {}),
+            onSubmitted: (_) => ready ? _save() : null,
+            decoration: InputDecoration(labelText: tr('PIN ya mmiliki wa duka hilo'), prefixIcon: const Icon(Icons.lock_outline_rounded), counterText: '', helperText: tr('Ndiyo uthibitisho kwamba duka ni lako.')),
           ),
-          if (_error != null) Text(_error!, style: const TextStyle(color: dangerRed)),
+          AnimatedSize(
+            duration: Motion.of(context, Motion.base),
+            child: _error == null ? const SizedBox(width: double.infinity) : Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                const Icon(Icons.error_outline_rounded, size: 18, color: dangerRed),
+                const SizedBox(width: 8),
+                Expanded(child: Text(_error!, style: const TextStyle(color: dangerRed, fontSize: 13))),
+              ]),
+            ),
+          ),
         ]),
       ),
       actions: [
         TextButton(onPressed: () => Navigator.of(context).pop(false), child: const T('Ghairi')),
-        FilledButton(onPressed: _busy ? null : _save, child: const T('Ongeza')),
+        FilledButton(
+          onPressed: ready ? _save : null,
+          child: _busy ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const T('Ongeza'),
+        ),
       ],
     );
   }

@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import '../../core/dose_calc.dart';
 import '../../core/api_client.dart';
 import '../../core/brand.dart';
+import '../../core/dialogs.dart';
 import '../../core/money.dart';
 import '../../core/permissions.dart';
 import '../../core/session.dart';
@@ -14,6 +15,7 @@ import '../../core/units.dart';
 import '../../models/product.dart';
 import 'dose.dart';
 import 'cart.dart';
+import 'parked.dart';
 import '../stock/stock_look.dart';
 import '../../core/product_photo.dart';
 import 'checkout_screen.dart';
@@ -49,6 +51,13 @@ class _CounterScreenState extends State<CounterScreen> {
   final _cart = Cart();
   final _searchController = TextEditingController();
   Timer? _debounce;
+
+  /// v0.66.11 saved baskets: put aside, and the one left on the screen last time.
+  ParkedStore? _parked;
+
+  /// The basket left last time, offered back by "Mauzo uliyoyaacha" until answered.
+  ParkedCart? _offered;
+  Timer? _saveLater;
 
   List<Product> _results = [];
   bool _searching = false;
@@ -120,6 +129,15 @@ class _CounterScreenState extends State<CounterScreen> {
     _cart.creditAllowed = widget.session.user!.can(Perm.sellOnCredit);
     // Show the catalog straight away. Wait for the first frame: setState()
     // is not allowed while the screen is still being created.
+    _cart.addListener(_cartChanged);
+    ParkedStore.open(widget.session.user!.id).then((store) {
+      if (!mounted) return;
+      setState(() {
+        _parked = store;
+        // Left with a basket last time, and nothing in this one yet: offer it back.
+        if (_cart.isEmpty) _offered = store.left;
+      });
+    });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _search('');
       _loadHaraka();
@@ -184,6 +202,9 @@ class _CounterScreenState extends State<CounterScreen> {
     // Anything that keeps running (timers, controllers, notifiers) must be
     // stopped when the screen closes, or it leaks memory.
     _debounce?.cancel();
+    _saveLater?.cancel();
+    _keepLeft();
+    _cart.removeListener(_cartChanged);
     _scroll.dispose();
     _searchController.dispose();
     _cart.dispose();
@@ -411,28 +432,214 @@ class _CounterScreenState extends State<CounterScreen> {
     _loadHaraka(); // stock changed; tiles skip what's run out
   }
 
-  /// Leaving with items in the basket would lose them: ask first.
-  Future<void> _confirmLeave() async {
-    final leave = await showDialog<bool>(
+  // ------------------------------------------------------------ v0.66.11 saved baskets
+
+  /// The basket changed: keep it on the phone (in a moment, not on every tap).
+  /// Starting a new basket while last time's is still offered puts that one
+  /// aside first, so nothing is ever lost without a choice.
+  void _cartChanged() {
+    final store = _parked;
+    if (store == null) return;
+    if (!_cart.isEmpty && _offered != null) {
+      final old = _offered!;
+      _offered = null;
+      if (!store.full) store.park(old.named(store.nextName(tr('Mteja'))));
+      if (mounted) setState(() {});
+    }
+    _saveLater?.cancel();
+    _saveLater = Timer(const Duration(milliseconds: 700), _keepLeft);
+  }
+
+  void _keepLeft() {
+    final store = _parked;
+    if (store == null) return;
+    // A sale sent with no answer back stays frozen on screen ("Tuma tena"), never saved aside.
+    if (_cart.isEmpty || _cart.uncertain) {
+      store.setLeft(_offered);
+    } else {
+      store.setLeft(ParkedStore.make('', _cart.toSaved(), _cart.total, _cart.itemCount));
+    }
+  }
+
+  /// "Weka kando": this customer's basket waits; a fresh one for the next.
+  Future<void> _parkCart() async {
+    final store = _parked;
+    if (store == null || _cart.isEmpty || _cart.uncertain) return;
+    if (store.full) {
+      _showMessage(tr('Yanayosubiri ni :n tayari. Maliza au futa moja kwanza.', {'n': ParkedStore.max}), isError: true);
+      return;
+    }
+    final name = await askText(context,
+        title: tr('Weka kando'),
+        message: tr('Mteja akirudi, gusa jina lake juu kuendelea.'),
+        label: tr('Jina la mteja (si lazima)'),
+        initial: store.nextName(tr('Mteja')),
+        confirm: tr('Weka kando'));
+    if (name == null || !mounted) return;
+    final label = name.trim().isEmpty ? store.nextName(tr('Mteja')) : name.trim();
+    store.park(ParkedStore.make(label, _cart.toSaved(), _cart.total, _cart.itemCount));
+    _cart.clear();
+    setState(() {});
+    HapticFeedback.selectionClick();
+    _showMessage(tr('Imewekwa kando: :name', {'name': label}));
+  }
+
+  /// Back to a saved basket. The one on screen (if any) is put aside first.
+  /// Prices and stock are checked again: what changed is shown before charging.
+  Future<void> _resume(ParkedCart p, {bool offered = false}) async {
+    final store = _parked;
+    if (store == null) return;
+    if (_cart.uncertain) {
+      _showMessage(tr('Tuma mauzo yaliyopita kwanza ("Tuma tena").'), isError: true);
+      return;
+    }
+    if (offered) {
+      _offered = null;
+    } else {
+      store.take(p.id);
+    }
+    if (!_cart.isEmpty) store.park(ParkedStore.make(store.nextName(tr('Mteja')), _cart.toSaved(), _cart.total, _cart.itemCount));
+    final ids = [for (final l in ((p.data['lines'] as List?) ?? const [])) ((l as Map)['product'] as Map)['id']];
+    Map<int, Product>? now;
+    var offline = false;
+    try {
+      final list = (await _api.get('products', query: {'ids': ids.join(',')}) as List).cast<Map<String, dynamic>>();
+      now = {for (final j in list) (j['id'] as num).toInt(): Product.fromJson(j)};
+    } catch (_) {
+      offline = true; // no network: as it was saved
+    }
+    if (!mounted) return;
+    final changes = _cart.restoreSaved(p.data, now);
+    setState(() {});
+    if (offline) changes.insert(0, tr('Hakuna mtandao: bei na hisa hazijakaguliwa upya.'));
+    if (changes.isEmpty) {
+      _showMessage(p.name.isEmpty ? tr('Kikapu kimerudi.') : tr('Kikapu cha :name kimerudi.', {'name': p.name}));
+      return;
+    }
+    await showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const T('Toka kwenye mauzo?'),
-        content: Text(tr('Kikapu kina bidhaa :item_count. Zitaondolewa.', {'item_count': _cart.itemCount})),
-        actions: [
-          // v0.66.7 plain words: this leaves the sale, it does not sign anyone out
-          TextButton(onPressed: () => Navigator.of(context).pop(false), child: const T('Endelea kuuza')),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: const Color(0xFFB42318)),
-            onPressed: () => Navigator.of(context).pop(true),
-            child: const T('Ondoa na utoke'),
-          ),
-        ],
+        icon: const Icon(Icons.info_outline_rounded, color: warnAmber),
+        title: const T('Kumebadilika tangu uliyaweka'),
+        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          for (final c in changes)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                const Padding(padding: EdgeInsets.only(top: 6, right: 8), child: Icon(Icons.circle, size: 6, color: warnAmber)),
+                Expanded(child: Text(c, style: const TextStyle(fontSize: 14, height: 1.35))),
+              ]),
+            ),
+        ]),
+        actions: [FilledButton(onPressed: () => Navigator.of(context).pop(), child: const T('Sawa, nimeona'))],
       ),
     );
-    if (leave == true && mounted) {
-      _cart.clear();
-      Navigator.of(context).pop();
-    }
+  }
+
+  void _dropOffered() {
+    final was = _offered;
+    setState(() => _offered = null);
+    _parked?.setLeft(null);
+    if (was == null) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+        content: const T('Kikapu kimefutwa.'),
+        action: SnackBarAction(label: tr('Rudisha'), onPressed: () {
+          if (mounted) setState(() => _offered = was);
+          _parked?.setLeft(was);
+        }),
+      ));
+  }
+
+  void _dropParked(ParkedCart p) {
+    final store = _parked;
+    if (store == null) return;
+    store.take(p.id);
+    setState(() {});
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+        content: Text(tr('Kikapu cha :name kimefutwa.', {'name': p.name})),
+        action: SnackBarAction(label: tr('Rudisha'), onPressed: () {
+          if (!store.full) store.park(p);
+          if (mounted) setState(() {});
+        }),
+      ));
+  }
+
+  /// A sale sent with no answer is the one case where leaving must wait.
+  Future<void> _uncertainLeave() async {
+    await showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const T('Mauzo hayajathibitishwa'),
+        content: const T('Hatujui kama yalifika. Bonyeza "Tuma tena" kwanza: hayatahesabiwa mara mbili, wala hayatapotea.'),
+        actions: [FilledButton(onPressed: () => Navigator.of(context).pop(), child: const T('Sawa'))],
+      ),
+    );
+  }
+
+  /// "Mauzo uliyoyaacha" and the baskets put aside, under the search box.
+  Widget _parkedArea() {
+    final store = _parked;
+    final off = _offered;
+    final items = store?.items ?? const <ParkedCart>[];
+    if (off == null && items.isEmpty) return const SizedBox(width: double.infinity);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        if (off != null)
+          Container(
+            padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
+            decoration: BoxDecoration(color: primarySoft, borderRadius: BorderRadius.circular(16)),
+            child: Row(children: [
+              const Icon(Icons.shopping_basket_outlined, color: primaryStrong),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  const T('Mauzo uliyoyaacha', style: TextStyle(fontWeight: FontWeight.w700, color: primaryStrong)),
+                  Text(tr('Bidhaa :n · :total · :ago', {'n': off.count, 'total': formatTsh(off.total), 'ago': _ago(off.at)}),
+                      style: const TextStyle(fontSize: 12.5, color: primaryStrong)),
+                ]),
+              ),
+              TextButton(onPressed: _dropOffered, child: const T('Futa')),
+              FilledButton(onPressed: () => _resume(off, offered: true), style: FilledButton.styleFrom(visualDensity: VisualDensity.compact), child: const T('Endelea')),
+            ]),
+          ),
+        if (items.isNotEmpty) ...[
+          if (off != null) const SizedBox(height: 8),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(children: [
+              Padding(padding: const EdgeInsets.only(right: 8), child: Text(tr('Yanayosubiri'), style: const TextStyle(fontSize: 12.5, color: mutedText))),
+              for (final p in items)
+                Padding(
+                  padding: const EdgeInsets.only(right: 6),
+                  child: InputChip(
+                    avatar: const Icon(Icons.pause_circle_outline_rounded, size: 18, color: primaryStrong),
+                    label: Text('${p.name} · ${groupDigits(p.total)}'),
+                    backgroundColor: primarySoft,
+                    side: BorderSide.none,
+                    labelStyle: const TextStyle(color: primaryStrong, fontWeight: FontWeight.w600),
+                    onPressed: () => _resume(p),
+                    onDeleted: () => _dropParked(p),
+                    deleteIconColor: primaryStrong,
+                    deleteButtonTooltipMessage: tr('Futa'),
+                  ),
+                ),
+            ]),
+          ),
+        ],
+      ]),
+    );
+  }
+
+  String _ago(DateTime at) {
+    final m = DateTime.now().difference(at).inMinutes;
+    if (m < 1) return tr('sasa hivi');
+    if (m < 60) return tr('dakika :n zilizopita', {'n': m});
+    return tr('saa :n zilizopita', {'n': m ~/ 60});
   }
 
   void _showMessage(String text, {bool isError = false}) {
@@ -448,10 +655,16 @@ class _CounterScreenState extends State<CounterScreen> {
 
     return ListenableBuilder(
       listenable: _cart,
+      // v0.66.11 leaving keeps the basket (saved on the phone); only an unconfirmed sale waits.
       builder: (context, child) => PopScope(
-        canPop: _cart.isEmpty,
+        canPop: !_cart.uncertain,
         onPopInvokedWithResult: (didPop, _) {
-          if (!didPop) _confirmLeave();
+          if (didPop) {
+            _saveLater?.cancel();
+            _keepLeft();
+          } else {
+            _uncertainLeave();
+          }
         },
         child: child!,
       ),
@@ -510,6 +723,13 @@ class _CounterScreenState extends State<CounterScreen> {
                           ),
               ),
             ),
+          ),
+          // v0.66.11 last time's basket, and those put aside
+          AnimatedSize(
+            duration: Motion.of(context, Motion.base),
+            curve: Motion.curve,
+            alignment: Alignment.topCenter,
+            child: _parkedArea(),
           ),
           // Tiles scrolled away: the same products as one slim strip.
           ListenableBuilder(
@@ -1136,6 +1356,13 @@ class _CounterScreenState extends State<CounterScreen> {
                       CountUp(value: _cart.total, format: formatTsh, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: Colors.white)),
                     ]),
                   ),
+                  if (!_cart.uncertain)
+                    IconButton(
+                      tooltip: tr('Weka kando'),
+                      onPressed: empty ? null : _parkCart,
+                      icon: const Icon(Icons.pause_circle_outline_rounded, color: Color(0xFFB7C7C1)),
+                    ),
+                  const SizedBox(width: 4),
                   FilledButton(
                     onPressed: empty ? null : _openCheckout,
                     style: FilledButton.styleFrom(

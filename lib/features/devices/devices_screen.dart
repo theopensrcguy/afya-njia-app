@@ -125,9 +125,29 @@ class _DevicesScreenState extends State<DevicesScreen> {
   Widget build(BuildContext context) {
     final waiting = _devices.where((d) => d['status'] == 'pending').toList();
     final approved = _devices.where((d) => d['status'] == 'approved').toList();
-    final removed = _devices.where((d) => d['status'] != 'pending' && d['status'] != 'approved').toList();
     final me = approved.where((d) => d['is_this_device'] == true).firstOrNull;
     final others = approved.where((d) => d['is_this_device'] != true).toList();
+    // v0.66.9 every device in one of these, each with its own tab:
+    //   in use · waiting · removed (was let in, then taken out) · declined (never let in) · counter phones
+    final gone = _devices.where((d) => d['status'] != 'pending' && d['status'] != 'approved').toList();
+    final removed = gone.where((d) => d['approved_at'] != null).toList();
+    final declined = gone.where((d) => d['approved_at'] == null).toList();
+    final counter = approved.where((d) => d['mode'] == 'shared').toList();
+    final tabs = <(String, String, int)>[
+      ('approved', tr('Vinavyotumika'), others.length),
+      ('pending', tr('Vinasubiri'), waiting.length),
+      ('removed', tr('Vimeondolewa'), removed.length),
+      ('declined', tr('Vilivyokataliwa'), declined.length),
+      ('counter', tr('Simu za kaunta'), counter.length),
+    ];
+    final tab = _tab ?? (waiting.isNotEmpty ? 'pending' : 'approved');
+    final list = switch (tab) {
+      'pending' => waiting,
+      'removed' => removed,
+      'declined' => declined,
+      'counter' => counter,
+      _ => others,
+    };
     return Scaffold(
       backgroundColor: _bg,
       appBar: AppBar(backgroundColor: _bg, surfaceTintColor: Colors.transparent, title: const T('Vifaa', style: TextStyle(fontWeight: FontWeight.w800))),
@@ -138,62 +158,105 @@ class _DevicesScreenState extends State<DevicesScreen> {
               onRefresh: _load,
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
-                children: staggered([
+                children: [
                   if (_error != null)
                     Padding(padding: const EdgeInsets.only(bottom: 10), child: Text(_error!, style: const TextStyle(color: dangerRed))),
                   _hero(me, approved.length, waiting.length),
-                  if (waiting.isNotEmpty) ...[
-                    _heading(tr('Vinasubiri idhini'), waiting.length, warnAmber),
-                    for (final d in waiting) _waitingCard(d),
-                  ],
-                  if (others.isNotEmpty) ...[
-                    _heading(tr('Vinaruhusiwa'), others.length, brandGreen),
-                    for (final d in others) _deviceCard(d),
-                  ],
-                  if (_devices.isEmpty && _error == null)
-                    const Padding(padding: EdgeInsets.only(top: 40), child: T('Hakuna kifaa bado.', textAlign: TextAlign.center, style: TextStyle(color: mutedText))),
-                  if (removed.isNotEmpty)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 14),
-                      child: Container(
-                        decoration: BoxDecoration(color: Colors.white.withValues(alpha: .6), borderRadius: BorderRadius.circular(18)),
-                        child: Theme(
-                          data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
-                          child: ExpansionTile(
-                            shape: const RoundedRectangleBorder(),
-                            title: Text(tr('Vilivyoondolewa · :n', {'n': removed.length}), style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: mutedText)),
-                            children: [
-                              for (final d in removed)
-                                ListTile(
-                                  dense: true,
-                                  leading: Icon(_iconOf(d), color: const Color(0xFFB8C4C0)),
-                                  title: Text('${d['name']}', style: const TextStyle(color: mutedText, decoration: TextDecoration.lineThrough)),
-                                  subtitle: Text(tr('Imeombwa na :a', {'a': '${d['requested_by'] ?? ''}'})),
-                                  // v0.65 someone came back: let the phone in again (they still need their PIN).
-                                  trailing: d['status'] == 'revoked'
-                                      ? TextButton(
-                                          onPressed: _busyId == d['id'] ? null : () => _restore(d),
-                                          child: Text(tr('Rudisha')),
-                                        )
-                                      : null,
-                                ),
-                            ],
+                  const SizedBox(height: 14),
+                  SizedBox(
+                    height: 40,
+                    child: ListView(scrollDirection: Axis.horizontal, children: [
+                      for (final (key, label, n) in tabs)
+                        Padding(
+                          padding: const EdgeInsets.only(right: 8),
+                          child: ChoiceChip(
+                            showCheckmark: false,
+                            selected: tab == key,
+                            onSelected: (_) => setState(() => _tab = key),
+                            selectedColor: key == 'pending' && n > 0 ? const Color(0xFFFFE9C7) : primarySoft,
+                            side: BorderSide(color: tab == key ? Colors.transparent : const Color(0xFFDCE5E1)),
+                            label: Text('$label · $n', style: TextStyle(fontWeight: tab == key ? FontWeight.w800 : FontWeight.w600)),
                           ),
                         ),
-                      ),
+                    ]),
+                  ),
+                  const SizedBox(height: 10),
+                  AnimatedSwitcher(
+                    duration: Motion.of(context, Motion.base),
+                    child: Column(
+                      key: ValueKey(tab),
+                      children: [
+                        if (list.isEmpty)
+                          Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 36),
+                            child: Text(
+                              switch (tab) {
+                                'pending' => tr('Hakuna kifaa kinachosubiri.'),
+                                'removed' => tr('Hakuna kifaa kilichoondolewa.'),
+                                'declined' => tr('Hakuna kifaa kilichokataliwa.'),
+                                'counter' => tr('Hakuna simu ya kaunta. Simu inayotumiwa na watu wengi, iweke "Kaunta".'),
+                                _ => tr('Hakuna kifaa kingine bado.'),
+                              },
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(color: mutedText),
+                            ),
+                          ),
+                        for (final d in list)
+                          if (tab == 'pending')
+                            _waitingCard(d)
+                          else if (tab == 'removed' || tab == 'declined')
+                            _goneCard(d, declined: tab == 'declined')
+                          else
+                            _deviceCard(d),
+                      ],
                     ),
+                  ),
                   const Padding(
                     padding: EdgeInsets.fromLTRB(8, 18, 8, 0),
                     child: T('Kifaa kipya kinasubiri hapa mpaka ukiruhusu. Simu ikipotea, iondoe: inatolewa papo hapo.',
                         textAlign: TextAlign.center, style: TextStyle(fontSize: 12, color: mutedText)),
                   ),
-                ]),
+                ],
               ),
             ),
     );
   }
 
   static const _bg = Color(0xFFF2F6F4);
+
+  /// v0.66.9 which tab is open; null = waiting if any, else in use.
+  String? _tab;
+
+  /// A removed or declined device: when, who asked, and "Rudisha" to let it in again.
+  Widget _goneCard(Map<String, dynamic> d, {required bool declined}) {
+    final at = DateTime.tryParse('${d['revoked_at'] ?? ''}')?.toLocal();
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.fromLTRB(14, 12, 8, 12),
+      decoration: BoxDecoration(color: Colors.white.withValues(alpha: .75), borderRadius: BorderRadius.circular(18)),
+      child: Row(children: [
+        Container(
+          width: 44,
+          height: 44,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(color: const Color(0xFFF1F3F2), borderRadius: BorderRadius.circular(14)),
+          child: Icon(_iconOf(d), color: const Color(0xFFB8C4C0)),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('${d['name']}', style: const TextStyle(fontWeight: FontWeight.w800, color: mutedText)),
+            Text(tr('Imeombwa na :a', {'a': '${d['requested_by'] ?? ''}'}), style: const TextStyle(fontSize: 12.5, color: mutedText)),
+            if (at != null)
+              Text(declined ? tr('Ilikataliwa :d', {'d': '${at.day}/${at.month}/${at.year}'}) : tr('Iliondolewa :d', {'d': '${at.day}/${at.month}/${at.year}'}),
+                  style: const TextStyle(fontSize: 12, color: mutedText)),
+          ]),
+        ),
+        // v0.65 someone came back: let the phone in again (they still need their PIN).
+        TextButton(onPressed: _busyId == d['id'] ? null : () => _restore(d), child: Text(tr('Rudisha'))),
+      ]),
+    );
+  }
 
   IconData _iconOf(Map<String, dynamic> d) {
     final name = '${d['name']}'.toLowerCase();
@@ -209,19 +272,6 @@ class _DevicesScreenState extends State<DevicesScreen> {
       if (at != null) timeAgo(at),
     ].join(' · ');
   }
-
-  Widget _heading(String text, int n, Color c) => Padding(
-        padding: const EdgeInsets.fromLTRB(4, 18, 4, 8),
-        child: Row(children: [
-          Text(text, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
-          const SizedBox(width: 8),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
-            decoration: BoxDecoration(color: c.withValues(alpha: .12), borderRadius: BorderRadius.circular(99)),
-            child: Text('$n', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: c)),
-          ),
-        ]),
-      );
 
   /// Dark card: this phone or browser, and how many are allowed / waiting.
   Widget _hero(Map<String, dynamic>? me, int approved, int waiting) => Container(
@@ -248,11 +298,11 @@ class _DevicesScreenState extends State<DevicesScreen> {
           ]),
           const SizedBox(height: 14),
           Row(children: [
-            Expanded(child: _count(approved, tr('vinaruhusiwa'), Colors.white, Colors.white.withValues(alpha: .08))),
+            Expanded(child: GestureDetector(onTap: () => setState(() => _tab = 'approved'), child: _count(approved, tr('vinaruhusiwa'), Colors.white, Colors.white.withValues(alpha: .08)))),
             const SizedBox(width: 10),
             Expanded(
-              child: _count(waiting, tr('vinasubiri'), waiting > 0 ? const Color(0xFFF2B36B) : Colors.white70,
-                  waiting > 0 ? const Color(0xFFF2B36B).withValues(alpha: .16) : Colors.white.withValues(alpha: .08)),
+              child: GestureDetector(onTap: () => setState(() => _tab = 'pending'), child: _count(waiting, tr('vinasubiri'), waiting > 0 ? const Color(0xFFF2B36B) : Colors.white70,
+                  waiting > 0 ? const Color(0xFFF2B36B).withValues(alpha: .16) : Colors.white.withValues(alpha: .08))),
             ),
           ]),
         ]),
