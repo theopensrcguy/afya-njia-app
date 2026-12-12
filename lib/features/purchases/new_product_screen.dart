@@ -490,6 +490,19 @@ class _NewProductScreenState extends State<NewProductScreen> {
     ]);
   }
 
+  Future<void> _typeReorder(String unit) async {
+    final answer = await askText(
+      context,
+      title: tr('Agiza ikifika'),
+      label: tr('Idadi (:unit)', {'unit': unitLabel(unit, 2)}),
+      initial: _reorderPacks > 0 ? '$_reorderPacks' : '',
+      digitsOnly: true,
+      confirm: tr('Sawa'),
+    );
+    final n = int.tryParse(answer?.trim() ?? '');
+    if (n != null && mounted) setState(() => _reorderPacks = n.clamp(0, 999999));
+  }
+
   Widget _reorderCard() {
     final unit = _packs.isEmpty ? _baseUnit : _packs.first.name;
     return _card([
@@ -504,10 +517,17 @@ class _NewProductScreenState extends State<NewProductScreen> {
           onPressed: _reorderPacks > 0 ? () => setState(() => _reorderPacks--) : null,
           icon: const Icon(Icons.remove),
         ),
-        SizedBox(
-          width: 76,
-          child: Text('$_reorderPacks ${unitLabel(unit, _reorderPacks)}',
-              textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w800)),
+        // v0.66.8 tap the number to type it (like the quantity at the till): 180 is not 180 taps.
+        InkWell(
+          borderRadius: BorderRadius.circular(10),
+          onTap: () => _typeReorder(unit),
+          child: Container(
+            width: 84,
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            decoration: BoxDecoration(border: Border.all(color: const Color(0xFFDCE5E1)), borderRadius: BorderRadius.circular(10)),
+            child: Text('$_reorderPacks ${unitLabel(unit, _reorderPacks)}',
+                textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w800)),
+          ),
         ),
         IconButton.filled(onPressed: () => setState(() => _reorderPacks++), icon: const Icon(Icons.add)),
       ]),

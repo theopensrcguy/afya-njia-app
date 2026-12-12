@@ -3404,4 +3404,9 @@ const en = <String, String>{
   'Ficha kwa leo': 'Hide for today',
   'Endelea kuuza': 'Keep selling',
   'Ondoa na utoke': 'Clear and leave',
+  'Nimekuta zaidi nilipohesabu': 'Found more when counting',
+  'Hesabu ya awali ilikosewa': 'The earlier count was wrong',
+  'Weka idadi ya kuongeza.': 'Enter how many to add.',
+  'Idadi ya kuongeza (:base)': 'Quantity to add (:base)',
+  'Ongeza kwenye hisa': 'Add to stock',
 };

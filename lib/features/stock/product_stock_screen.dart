@@ -930,7 +930,9 @@ class _ProductStockScreenState extends State<ProductStockScreen> {
   }
 }
 
-/// Remove stock from one batch, with a reason.
+/// Change one batch's stock, with a reason: remove (damaged, lost, expired,
+/// returned) or, v0.66.8, add (found more when counting, a count that was wrong),
+/// the same as the web's + / −.
 class _AdjustSheet extends StatefulWidget {
   const _AdjustSheet({required this.api, required this.batches, required this.units, this.expiredBatch});
 
@@ -953,6 +955,14 @@ class _AdjustSheetState extends State<_AdjustSheet> {
     ('expired', 'Imeisha muda'),
     ('return_to_supplier', 'Imerudishwa kwa msambazaji'),
   ];
+  static const _addReasons = [
+    ('adjustment', 'Nimekuta zaidi nilipohesabu'),
+    ('adjustment', 'Hesabu ya awali ilikosewa'),
+  ];
+
+  /// v0.66.8 false = remove (−), true = add (+).
+  bool _add = false;
+  int _addReason = 0;
 
   late Map<String, dynamic> _batch = widget.batches.firstWhere(
     (b) => b['id'] == widget.expiredBatch?['id'],
@@ -976,14 +986,14 @@ class _AdjustSheetState extends State<_AdjustSheet> {
   Future<void> _save() async {
     final n = int.tryParse(_qty.text.trim()) ?? 0;
     if (n <= 0) {
-      setState(() => _error = tr('Weka idadi ya kuondoa.'));
+      setState(() => _error = _add ? tr('Weka idadi ya kuongeza.') : tr('Weka idadi ya kuondoa.'));
       return;
     }
-    if (n > asInt(_batch['quantity'])) {
+    if (!_add && n > asInt(_batch['quantity'])) {
       setState(() => _error = tr('Batch hii ina :a tu.', {'a': asInt(_batch['quantity'])}));
       return;
     }
-    final (type, label) = _reasons[_reason];
+    final (type, label) = _add ? _addReasons[_addReason] : _reasons[_reason];
     final extra = _note.text.trim();
     setState(() {
       _saving = true;
@@ -991,7 +1001,7 @@ class _AdjustSheetState extends State<_AdjustSheet> {
     });
     try {
       await widget.api.post('batches/${_batch['id']}/adjust', {
-        'delta': -n,
+        'delta': _add ? n : -n,
         'type': type,
         'note': extra.isEmpty ? label : '$label: $extra',
       });
@@ -1034,21 +1044,49 @@ class _AdjustSheetState extends State<_AdjustSheet> {
               ),
           ]),
           const SizedBox(height: 12),
+          // v0.66.8 − or +, like the web. A batch that expired can only go out.
+          if (widget.expiredBatch == null) ...[
+            SegmentedButton<bool>(
+              segments: [
+                ButtonSegment(value: false, icon: const Icon(Icons.remove_rounded), label: Text(tr('Punguza'))),
+                ButtonSegment(value: true, icon: const Icon(Icons.add_rounded), label: Text(tr('Ongeza'))),
+              ],
+              selected: {_add},
+              showSelectedIcon: false,
+              onSelectionChanged: (v) => setState(() {
+                _add = v.first;
+                _error = null;
+              }),
+            ),
+            const SizedBox(height: 12),
+          ],
           Wrap(spacing: 8, runSpacing: 6, children: [
-            for (var i = 0; i < _reasons.length; i++)
-              ChoiceChip(
-                label: Text(tr(_reasons[i].$2)),
-                selected: _reason == i,
-                showCheckmark: false,
-                onSelected: (_) => setState(() => _reason = i),
-              ),
+            if (_add)
+              for (var i = 0; i < _addReasons.length; i++)
+                ChoiceChip(
+                  label: Text(tr(_addReasons[i].$2)),
+                  selected: _addReason == i,
+                  showCheckmark: false,
+                  onSelected: (_) => setState(() => _addReason = i),
+                )
+            else
+              for (var i = 0; i < _reasons.length; i++)
+                ChoiceChip(
+                  label: Text(tr(_reasons[i].$2)),
+                  selected: _reason == i,
+                  showCheckmark: false,
+                  onSelected: (_) => setState(() => _reason = i),
+                ),
           ]),
           const SizedBox(height: 12),
           TextField(
             controller: _qty,
             keyboardType: TextInputType.number,
             inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-            decoration: InputDecoration(labelText: tr('Idadi ya kuondoa (:base)', {'base': base}), errorText: _error),
+            decoration: InputDecoration(
+              labelText: _add ? tr('Idadi ya kuongeza (:base)', {'base': base}) : tr('Idadi ya kuondoa (:base)', {'base': base}),
+              errorText: _error,
+            ),
           ),
           const SizedBox(height: 12),
           TextField(controller: _note, decoration: InputDecoration(labelText: tr('Maelezo zaidi (si lazima)'))),
@@ -1056,7 +1094,7 @@ class _AdjustSheetState extends State<_AdjustSheet> {
           FilledButton(
             onPressed: _saving ? null : _save,
             style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
-            child: Text(_saving ? tr('Inahifadhi…') : tr('Ondoa kwenye hisa')),
+            child: Text(_saving ? tr('Inahifadhi…') : (_add ? tr('Ongeza kwenye hisa') : tr('Ondoa kwenye hisa'))),
           ),
         ],
       ),
