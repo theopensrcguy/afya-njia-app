@@ -513,7 +513,7 @@ class _CounterScreenState extends State<CounterScreen> {
     setState(() {});
     if (offline) changes.insert(0, tr('Hakuna mtandao: bei na hisa hazijakaguliwa upya.'));
     if (changes.isEmpty) {
-      _showMessage(p.name.isEmpty ? tr('Kikapu kimerudi.') : tr('Kikapu cha :name kimerudi.', {'name': p.name}));
+      HapticFeedback.selectionClick();   // the basket filling is the message
       return;
     }
     await showDialog<void>(
@@ -541,15 +541,10 @@ class _CounterScreenState extends State<CounterScreen> {
     setState(() => _offered = null);
     _parked?.setLeft(null);
     if (was == null) return;
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(
-        content: const T('Kikapu kimefutwa.'),
-        action: SnackBarAction(label: tr('Rudisha'), onPressed: () {
-          if (mounted) setState(() => _offered = was);
-          _parked?.setLeft(was);
-        }),
-      ));
+    _snack(const T('Kikapu kimefutwa.'), action: SnackBarAction(label: tr('Rudisha'), onPressed: () {
+      if (mounted) setState(() => _offered = was);
+      _parked?.setLeft(was);
+    }));
   }
 
   void _dropParked(ParkedCart p) {
@@ -557,15 +552,10 @@ class _CounterScreenState extends State<CounterScreen> {
     if (store == null) return;
     store.take(p.id);
     setState(() {});
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(
-        content: Text(tr('Kikapu cha :name kimefutwa.', {'name': p.name})),
-        action: SnackBarAction(label: tr('Rudisha'), onPressed: () {
-          if (!store.full) store.park(p);
-          if (mounted) setState(() {});
-        }),
-      ));
+    _snack(Text(tr('Kikapu cha :name kimefutwa.', {'name': p.name})), action: SnackBarAction(label: tr('Rudisha'), onPressed: () {
+      if (!store.full) store.park(p);
+      if (mounted) setState(() {});
+    }));
   }
 
   /// A sale sent with no answer is the one case where leaving must wait.
@@ -642,11 +632,24 @@ class _CounterScreenState extends State<CounterScreen> {
     return tr('saa :n zilizopita', {'n': m ~/ 60});
   }
 
-  void _showMessage(String text, {bool isError = false}) {
+  void _showMessage(String text, {bool isError = false}) => _snack(Text(text), isError: isError);
+
+  /// v0.66.13 Messages here float ABOVE the cart bar (never over "Lipa") and go
+  /// quickly: 1.5 s, a mistake 3 s, one with "Rudisha" 4 s.
+  void _snack(Widget content, {bool isError = false, SnackBarAction? action}) {
     if (!mounted) return;
+    final bar = _cart.isEmpty ? 12.0 : 96.0;
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(text), backgroundColor: isError ? dangerRed : null));
+      ..showSnackBar(SnackBar(
+        content: content,
+        action: action,
+        backgroundColor: isError ? dangerRed : null,
+        behavior: SnackBarBehavior.floating,
+        margin: EdgeInsets.fromLTRB(16, 0, 16, bar + MediaQuery.paddingOf(context).bottom),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        duration: Duration(milliseconds: action != null ? 4000 : isError ? 3000 : 1500),
+      ));
   }
 
   @override
