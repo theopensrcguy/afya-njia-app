@@ -1,0 +1,17 @@
+[
+  {"drug": "paracetamol", "kg": 12, "band": "1to5y", "mg": 120, "ml": 5, "ok": true, "amount": "7.5", "times": 4, "per_day": "30", "every_max": 6},
+  {"drug": "paracetamol", "kg": 12, "band": "1to5y", "mg": 250, "ml": 5, "ok": true, "amount": "3.5", "times": 4, "per_day": "14", "every_max": 6},
+  {"drug": "paracetamol", "kg": 7.3, "band": "3to12m", "mg": 120, "ml": 5, "ok": true, "amount": "4.5", "times": 4, "per_day": "18", "every_max": 6},
+  {"drug": "paracetamol", "kg": 25, "band": "5plus", "mg": 500, "ml": null, "ok": true, "amount": "½", "times": 4, "per_day": "2", "every_max": 6},
+  {"drug": "paracetamol", "kg": 12, "band": "1to5y", "mg": 500, "ml": null, "ok": false, "reason": "too_small"},
+  {"drug": "paracetamol", "kg": 40, "band": "5plus", "mg": 500, "ml": null, "ok": true, "amount": "1", "times": 4, "per_day": "4", "every_max": 6},
+  {"drug": "paracetamol", "kg": 4.5, "band": "lt3m", "mg": 120, "ml": 5, "ok": false, "reason": "young"},
+  {"drug": "paracetamol", "kg": 6, "band": "lt3m", "mg": 120, "ml": 5, "ok": false, "reason": "young"},
+  {"drug": "paracetamol", "kg": 4.9, "band": "3to12m", "mg": 120, "ml": 5, "ok": false, "reason": "young"},
+  {"drug": "paracetamol", "kg": 45, "band": "5plus", "mg": 500, "ml": null, "ok": false, "reason": "heavy"},
+  {"drug": "ibuprofen", "kg": 12, "band": "1to5y", "mg": 100, "ml": 5, "ok": true, "amount": "6", "times": 3, "per_day": "18", "every_max": 8},
+  {"drug": "ibuprofen", "kg": 8, "band": "3to12m", "mg": 100, "ml": 5, "ok": true, "amount": "4", "times": 3, "per_day": "12", "every_max": 8},
+  {"drug": "ibuprofen", "kg": 20, "band": "5plus", "mg": 200, "ml": null, "ok": true, "amount": "1", "times": 3, "per_day": "3", "every_max": 8},
+  {"drug": "ibuprofen", "kg": 4.5, "band": "lt3m", "mg": 100, "ml": 5, "ok": false, "reason": "young"},
+  {"drug": "ibuprofen", "kg": 38, "band": "5plus", "mg": 100, "ml": 5, "ok": true, "amount": "19", "times": 3, "per_day": "57", "every_max": 8}
+]

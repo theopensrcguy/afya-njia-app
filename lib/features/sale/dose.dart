@@ -40,7 +40,7 @@ class TillDirections {
 /// server's App\Support\Dose. The printed text is always Kiswahili: it is for
 /// the patient, whatever language the staff use.
 class Dose {
-  const Dose({this.amount, this.times, this.days, this.food, this.note, this.unit});
+  const Dose({this.amount, this.times, this.days, this.food, this.note, this.unit, this.kg});
 
   final String? amount; // "1", "2", "½"
   final int? times; // a day, 1–6; 0 = only when needed
@@ -48,6 +48,10 @@ class Dose {
   final String? food; // before | after
   final String? note;
   final String? unit;
+
+  /// v0.66 the weight this dose was worked out from (Dozi kwa uzito). Goes with
+  /// the sale, never on the label; any change by hand to the amount clears it.
+  final double? kg;
 
   static const presets = [('1', 1), ('1', 2), ('1', 3), ('2', 2), ('2', 3), ('½', 2)];
 
@@ -133,6 +137,7 @@ class Dose {
         food: j['food'] as String?,
         note: j['note'] as String?,
         unit: j['unit'] as String?,
+        kg: (j['kg'] as num?)?.toDouble(),
       );
 
   Map<String, dynamic> toJson() => {
@@ -142,15 +147,17 @@ class Dose {
         if (food != null) 'food': food,
         if (note != null && note!.isNotEmpty) 'note': note,
         if (unit != null) 'unit': unit,
+        if (kg != null) 'kg': kg,
       };
 
-  Dose copy({Object? amount = _keep, Object? times = _keep, Object? days = _keep, Object? food = _keep, Object? note = _keep, Object? unit = _keep}) => Dose(
+  Dose copy({Object? amount = _keep, Object? times = _keep, Object? days = _keep, Object? food = _keep, Object? note = _keep, Object? unit = _keep, Object? kg = _keep}) => Dose(
         amount: amount == _keep ? this.amount : amount as String?,
         times: times == _keep ? this.times : times as int?,
         days: days == _keep ? this.days : days as int?,
         food: food == _keep ? this.food : food as String?,
         note: note == _keep ? this.note : note as String?,
         unit: unit == _keep ? this.unit : unit as String?,
+        kg: kg == _keep ? this.kg : kg as double?,
       );
 
   /// "1 kidonge mara 3 kwa siku, siku 5, baada ya kula"

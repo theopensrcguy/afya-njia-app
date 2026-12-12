@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
+import '../afya/cards_screen.dart';
+import '../dose/dose_screen.dart';
 import '../../core/appearance.dart';
 import '../../core/loader.dart';
 import '../../core/api_client.dart';
@@ -50,6 +52,8 @@ import 'widgets/owner_home.dart';
 import 'widgets/recent_sales_card.dart';
 import 'widgets/saola_home.dart';
 import 'widgets/warehouse_home.dart';
+import '../business/offer_sheet.dart';
+import '../auth/phone_change_screen.dart';
 import 'widgets/stock_insight_card.dart';
 import '../../core/i18n.dart';
 import '../../core/account_delete.dart';
@@ -198,6 +202,7 @@ class _HomeScreenState extends State<HomeScreen> {
       'stock' => StockScreen(session: s),
       'staff' => StaffPermissionsScreen(session: s),
       'sell' => CounterScreen(session: s),
+      'devices' => DevicesScreen(session: s),
       _ => null,
     };
     if (target == null) {
@@ -230,6 +235,8 @@ class _HomeScreenState extends State<HomeScreen> {
                     // v0.59.15: "no network" is said once, by the offline bar below.
                     if (_error != null && !_noNetwork) _errorBox(),
                     ?_billingBanner(),
+                    // v0.65 a shop offered to my number: here, in whichever of my shops I'm in, owner or staff.
+                    for (final o in widget.session.user!.ownershipOffers) _offerBanner(o),
                     if (!_saola) HomeNotes(session: widget.session, refreshTick: _tick, openScreen: _openFromSettings),
                     if (_saola)
                       SaolaHome(session: widget.session, refreshTick: _tick, onSwitchShop: () => _open(MyShopsScreen(session: widget.session)))
@@ -373,6 +380,34 @@ class _HomeScreenState extends State<HomeScreen> {
 
   /// Tapping the avatar: who is signed in, where, and the personal things
   /// (shops, PIN, my details, language, help, sign out) in one sheet.
+  Widget _offerBanner(Map<String, dynamic> o) => Container(
+        margin: const EdgeInsets.only(bottom: 14),
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(color: const Color(0xFF14211D), borderRadius: BorderRadius.circular(22)),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Text(tr('UMILIKI'), style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: Color(0xFF9ED6C2), letterSpacing: .8)),
+          const SizedBox(height: 4),
+          Text(tr(':from anakukabidhi :shop', {'from': o['from'] ?? '', 'shop': o['shop']}),
+              style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: Colors.white)),
+          const SizedBox(height: 4),
+          Text(
+              tr('Siku :n zimebaki', {'n': asInt(o['days_left'])}) +
+                  (o['summary'] is Map ? ' · ${tr('hisa :a', {'a': formatTsh(asInt((o['summary'] as Map)['stock_cost']))})}' : ''),
+              style: const TextStyle(fontSize: 13, color: Color(0xFFC9DAD3))),
+          const SizedBox(height: 12),
+          FilledButton(
+            onPressed: () async {
+              tick();
+              if (await showOfferSheet(context, widget.session, o)) {
+                await widget.session.refreshMe();
+                if (mounted) setState(() => _tick++);
+              }
+            },
+            child: Text(tr('Angalia na ukubali')),
+          ),
+        ]),
+      );
+
   void _account() {
     tick();
     final u = widget.session.user!;
@@ -454,6 +489,25 @@ class _HomeScreenState extends State<HomeScreen> {
               else if (u.otherShops > 0)
                 item(Icons.storefront_rounded, tr('Maduka yangu'), tr('Badili duka bila kutoka'), () => go(MyShopsScreen(session: s))),
               item(Icons.pin_outlined, tr('Badilisha PIN'), null, () => go(ChangePinScreen(session: s))),
+              // v0.65 my number (a code to the new one) and my email (optional, for important notices)
+              item(Icons.phone_iphone_rounded, tr('Badili namba ya simu'), null, () => go(PhoneChangeScreen(session: s))),
+              item(Icons.alternate_email_rounded, tr('Barua pepe'), (u.email ?? '').isEmpty ? tr('Si lazima') : u.email, () async {
+                Navigator.of(context).pop();
+                final v = await askText(context,
+                    title: tr('Barua pepe'),
+                    message: tr('Si lazima. Taarifa muhimu: umiliki, simu mpya zinazosubiri, ankara, mabadiliko ya namba. Namba za siri haziji huko.'),
+                    label: tr('Barua pepe'),
+                    initial: u.email ?? '',
+                    confirm: tr('Hifadhi'));
+                if (v == null || !mounted) return;
+                try {
+                  await s.api.patch('me/email', {'email': v.trim().isEmpty ? null : v.trim()});
+                  await s.refreshMe();
+                  if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('Imehifadhiwa.'))));
+                } on ApiException catch (e) {
+                  if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+                }
+              }),
               if (!u.isOwner)
                 item(Icons.badge_outlined, tr('Taarifa zangu'), tr('Duka limehifadhi nini kukuhusu, na nani ameangalia'), () => go(MyProfileScreen(session: s))),
               if (_can(Perm.manageDevices))
@@ -1006,6 +1060,10 @@ class _HomeScreenState extends State<HomeScreen> {
       if (!_ghala)
         _MoreItem('day', Icons.point_of_sale_outlined, tr('Zamu na fedha'), tr('Fungua zamu, hesabu fedha ya droo'),
             () => _open(ShiftScreen(session: widget.session))),
+      // v0.66 a child's dose by weight, for what the shop has
+      if (!_ghala && _can(Perm.sell))
+        _MoreItem('day', Icons.scale_outlined, tr('Kikokotoo cha dozi'), tr('Dozi ya mtoto kwa uzito, kwa dawa ulizonazo dukani.'),
+            () => _open(DoseScreen(session: widget.session))),
       if (!_ghala && (_can(Perm.sellOnCredit) || _can(Perm.manageCredit)))
         _MoreItem('day', Icons.account_balance_wallet_outlined, tr('Madeni'), tr('Wanaodaiwa, malipo, kuidhinisha'),
             () => _open(MadeniScreen(session: widget.session))),
@@ -1071,6 +1129,9 @@ class _HomeScreenState extends State<HomeScreen> {
       if (u.isOwner)
         _MoreItem('shop', Icons.monitor_heart_outlined, tr('Afya ya duka'), tr('Simu, wafanyakazi, bila mtandao, nani alifanya nini'),
             () => _open(ShopHealthScreen(session: widget.session))),
+      if (!_ghala)
+        _MoreItem('shop', Icons.chat_outlined, tr('Kadi za WhatsApp'), tr('Swali la afya kwenye status, na jina la duka lako'),
+            () => _open(CardsScreen(session: widget.session))),
       _MoreItem('shop', Icons.support_agent_rounded, tr('Msaada'), tr('Uliza Saola, ona majibu'), () => _open(SupportScreen(session: widget.session))),
       // v0.48.2: how to use the app, step by step.
       _MoreItem('shop', Icons.menu_book_rounded, tr('Mwongozo'), tr('Jinsi ya kutumia app'), () => _open(SupportScreen(session: widget.session, initialTab: 1))),

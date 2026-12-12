@@ -113,6 +113,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       'payments' => _PaymentsScreen(store: _store),
       'insurers' => _InsurersScreen(store: _store),
       'ordering' => _OrderingScreen(store: _store),
+      'maktaba' => _LibraryScreen(store: _store),
       'me' => _MeScreen(store: _store),
       'news' => WhatsNewScreen(session: widget.session),
       _ => null,
@@ -149,6 +150,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   [for (final x in _store.part('payments')['list'] as List? ?? const []) if (x['active'] == true) '${x['name']}'].join(', ')),
             if (d['insurers'] != null) ('insurers', Icons.health_and_safety_outlined, tr('Bima'), tr('zinazopokelewa :n', {'n': widget.session.user?.insurers.length ?? 0})),
             if (d['ordering'] != null) ('ordering', Icons.shopping_cart_checkout_rounded, tr('Kuagiza'), tr('Mzigo wa siku :n', {'n': d['ordering']['cover_days']})),
+            // v0.64 Maktaba ya afya: be seen by patients nearby, share prices (both off until the owner says).
+            if (d['library'] != null)
+              ('maktaba', Icons.menu_book_rounded, tr('Maktaba ya afya'),
+                  d['library']['listed'] == true ? tr('Duka linaonekana kwa wagonjwa wa karibu') : tr('Duka halionekani bado')),
           ];
           return RefreshIndicator(
             onRefresh: _store.load,
@@ -657,6 +662,8 @@ class _ReceiptScreenState extends State<_ReceiptScreen> {
                 sw('receipt_show_logo', tr('Onyesha nembo'), null, r['show_logo'] == true, enabled: logo.isNotEmpty),
                 sw('receipt_show_phone', tr('Onyesha simu ya duka'), '${s['phone'] ?? tr('Weka namba kwenye Duka kwanza.')}', r['show_phone'] == true),
                 sw('receipt_show_seller', tr('Onyesha aliyeuza'), tr('"Umehudumiwa na …"'), r['show_seller'] == true),
+                // v0.66 a health line a day + QR to Afya
+                sw('receipt_tip', tr('Kidokezo cha afya na QR'), tr('Mstari mmoja wa afya kila siku, na QR ya kurasa za Afya (wateja wanarudi kwako)'), r['tip'] != false),
               ]),
               formLabel('TIN (${tr('si lazima')})'),
               TextField(controller: _tin, maxLength: 30, decoration: formBox('123-456-789', counter: ''), onChanged: (_) => setState(() {})),
@@ -1530,6 +1537,58 @@ class _ModeSheetState extends State<_ModeSheet> {
 }
 
 // ---------------------------------------------------------------- Kuagiza
+
+/// v0.64 Maktaba ya afya: the owner chooses whether the shop appears on the
+/// public medicine pages, and whether its prices count in the usual ranges.
+class _LibraryScreen extends StatelessWidget {
+  const _LibraryScreen({required this.store});
+
+  final SettingsStore store;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: store,
+        builder: (context, _) {
+          final l = store.part('library');
+          final located = l['has_location'] == true;
+          return _Page(
+            title: tr('Maktaba ya afya'),
+            why: tr('Afya Njia ina kurasa za umma za dawa na maradhi. Wagonjwa wanaotafuta dawa karibu nao wanaweza kuona duka lako. Vyote viwili vimezimwa hadi uviwashe.'),
+            children: [
+              _card([
+                SwitchListTile(
+                  value: l['listed'] == true,
+                  onChanged: located ? (v) => _guard(context, () => store.patch({'library_listed': v}), tr('Imehifadhiwa.')) : null,
+                  title: Text(tr('Onekana kwa wagonjwa wa karibu'), style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
+                  subtitle: Text(
+                      located
+                          ? tr('Jina, mahali na simu ya duka. Kwa dawa zisizohitaji cheti: "ipo" ukiwa nayo. Dawa za cheti: hatuonyeshi hisa wala bei.')
+                          : tr('Mahali pa duka bado hapajawekwa. Wasiliana na Saola waweke, kisha uwashe hapa.'),
+                      style: const TextStyle(fontSize: 12)),
+                ),
+                const Divider(height: 1),
+                SwitchListTile(
+                  value: l['prices'] == true,
+                  onChanged: (v) => _guard(context, () => store.patch({'library_prices': v}), tr('Imehifadhiwa.')),
+                  title: Text(tr('Shiriki bei kwenye bei za kawaida'), style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
+                  subtitle: Text(tr('Bei zako zinachanganywa na za maduka 10 au zaidi; duka lako halitajwi kamwe. Dawa za cheti haziingii.'),
+                      style: const TextStyle(fontSize: 12)),
+                ),
+              ]),
+              if ('${l['url'] ?? ''}'.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 12),
+                  child: OutlinedButton.icon(
+                    onPressed: () => launchUrl(Uri.parse('${l['url']}'), mode: LaunchMode.externalApplication),
+                    icon: const Icon(Icons.open_in_new_rounded),
+                    label: Text(tr('Ona maktaba')),
+                  ),
+                ),
+            ],
+          );
+        },
+      );
+}
 
 class _OrderingScreen extends StatelessWidget {
   const _OrderingScreen({required this.store});

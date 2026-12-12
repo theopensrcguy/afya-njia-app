@@ -815,7 +815,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
               ),
             ]),
             // v0.57 how to take it, and the prescription
-            MedicineRow(key: ValueKey('med-${p.id}'), cart: _cart, line: line),
+            MedicineRow(key: ValueKey('med-${p.id}'), cart: _cart, line: line, api: widget.api),
           ]),
         ),
       ]),

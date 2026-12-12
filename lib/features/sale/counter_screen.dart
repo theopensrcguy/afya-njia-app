@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../core/dose_calc.dart';
 import '../../core/api_client.dart';
 import '../../core/brand.dart';
 import '../../core/money.dart';
@@ -11,6 +12,7 @@ import '../../core/session.dart';
 import '../../core/smooth.dart';
 import '../../core/units.dart';
 import '../../models/product.dart';
+import 'dose.dart';
 import 'cart.dart';
 import '../stock/stock_look.dart';
 import '../../core/product_photo.dart';
@@ -32,9 +34,12 @@ import '../../core/offline_banner.dart';
 /// floats at the bottom; tapping it opens the checkout as a sheet over this
 /// screen, which slides down again ("Endelea kuchagua") to keep adding.
 class CounterScreen extends StatefulWidget {
-  const CounterScreen({super.key, required this.session});
+  const CounterScreen({super.key, required this.session, this.start});
 
   final Session session;
+
+  /// v0.66 from Kikokotoo cha dozi: this product in the basket, with the dose worked out.
+  final ({Product product, Dose dose})? start;
 
   @override
   State<CounterScreen> createState() => _CounterScreenState();
@@ -119,6 +124,17 @@ class _CounterScreenState extends State<CounterScreen> {
       _search('');
       _loadHaraka();
       _loadShelves();
+      DoseRules.load(_api);   // v0.66 dose by weight, also without network
+      final s = widget.start;
+      if (s != null && _cart.add(s.product)) {
+        final m = _cart.medOf(s.product);
+        if (m != null) {
+          m.dose = s.dose;
+          m.auto = false;
+          _cart.medChanged();
+        }
+        _openCheckout();
+      }
     });
   }
 

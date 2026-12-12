@@ -9,6 +9,7 @@ import 'package:printing/printing.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'afya_qr.dart';
 import 'api_client.dart';
 import 'format.dart';
 import 'i18n.dart';
@@ -396,6 +397,20 @@ class ReceiptPaper extends StatelessWidget {
         dash,
         if (r['seller'] != null) center(tr('Umehudumiwa na :name', {'name': r['seller']})),
         center('${shop['footer'] ?? tr('Asante!')}', base),
+        // v0.66 one health line a day, and the QR to the Afya pages
+        if ('${shop['tip'] ?? ''}'.isNotEmpty) ...[
+          dash,
+          Row(children: [
+            AfyaQr(size: narrow ? 46 : 54),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('${shop['tip']}', style: bold.copyWith(fontSize: 10.5)),
+                Text('${tr('Maswali ya afya:')} ${shop['tip_url'] ?? ''}', style: small.copyWith(fontSize: 9.5)),
+              ]),
+            ),
+          ]),
+        ],
       ]),
     );
   }

@@ -5,11 +5,14 @@ import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:image_picker/image_picker.dart';
 
+import '../../core/api_client.dart';
 import '../../core/brand.dart';
+import '../../core/dose_calc.dart';
 import '../../core/dialogs.dart';
 import '../../core/form_style.dart';
 import '../../core/i18n.dart';
 import '../../core/smooth.dart';
+import '../dose/dose_sheet.dart';
 import 'cart.dart';
 import 'dose.dart';
 
@@ -86,10 +89,13 @@ class DoseNotes {
 ///  * a prescription is one tap to photograph, or a short form, or a reason
 ///    chip; Kamilisha waits only for that, never for the dose.
 class MedicineRow extends StatefulWidget {
-  const MedicineRow({super.key, required this.cart, required this.line});
+  const MedicineRow({super.key, required this.cart, required this.line, this.api});
 
   final Cart cart;
   final CartLine line;
+
+  /// v0.66 for "Kokotoa kwa uzito" (a customer's last weight); the calculator itself works offline.
+  final ApiClient? api;
 
   @override
   State<MedicineRow> createState() => _MedicineRowState();
@@ -211,7 +217,8 @@ class _MedicineRowState extends State<MedicineRow> {
     final kind = Dose.kinds[widget.line.product.doseKind] ?? Dose.kinds['unit']!;
     void tapDose(String a, int t) {
       final same = (d.amount ?? '') == a && d.times == t;
-      _set(m, same ? d.copy(amount: null, times: null) : d.copy(amount: a.isEmpty ? null : a, times: t, unit: kind.unit));
+      // v0.66 chosen by hand: no longer the dose worked out from a weight
+      _set(m, same ? d.copy(amount: null, times: null, kg: null) : d.copy(amount: a.isEmpty ? null : a, times: t, unit: kind.unit, kg: null));
     }
 
     return Container(
@@ -235,6 +242,7 @@ class _MedicineRowState extends State<MedicineRow> {
             child: T('Sawa', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: brandGreen)),
           ),
         ]),
+        if (_calcRule != null && widget.api != null) _calcCard(m, d, edit),
         const SizedBox(height: 6),
         Wrap(spacing: 6, runSpacing: 6, children: [
           for (final (a, t) in kind.chips) _chip(Dose.amountLabel(a, t, kind.unit, tr), (d.amount ?? '') == a && d.times == t, edit ? () => tapDose(a, t) : null),
@@ -259,6 +267,73 @@ class _MedicineRowState extends State<MedicineRow> {
         const SizedBox(height: 6),
         _notes(m, d, edit),
       ]),
+    );
+  }
+
+  // ------------------------------------------------------------ v0.66 dose by weight
+
+  /// The approved rule for this product, when its strength is known (else no card at all).
+  DoseRule? get _calcRule {
+    final c = widget.line.product.doseCalc;
+    return c == null ? null : DoseRules.rules.value['${c['drug']}'];
+  }
+
+  Future<void> _calc(LineMed m, Dose d) async {
+    final dose = await showDoseSheet(context, api: widget.api!, product: widget.line.product, current: d, customer: cart.customer);
+    if (dose == null || !mounted) return;
+    _set(m, dose);
+    _say(tr('Dozi imewekwa: :a', {'a': dose.text(widget.line.product.baseUnit)}));
+  }
+
+  Widget _calcCard(LineMed m, Dose d, bool edit) {
+    final onTap = edit ? () => _calc(m, d) : null;
+    if (d.kg != null) {
+      return Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: Pressable(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(12),
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+            decoration: BoxDecoration(color: primarySoft, borderRadius: BorderRadius.circular(12)),
+            child: Row(children: [
+              const Text('⚖️', style: TextStyle(fontSize: 14)),
+              const SizedBox(width: 8),
+              Expanded(child: Text(tr(':kg kg · kwa uzito', {'kg': doseAmountText(d.kg!, true)}), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: primaryStrong))),
+              T('Badili', style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: brandGreen)),
+            ]),
+          ),
+        ),
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Pressable(
+        onTap: onTap,
+        haptic: true,
+        borderRadius: BorderRadius.circular(14),
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(10, 9, 12, 9),
+          decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(14), border: Border.all(color: brandGreen, width: 1.5)),
+          child: Row(children: [
+            Container(
+              width: 34,
+              height: 34,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(color: primarySoft, borderRadius: BorderRadius.circular(10)),
+              child: const Text('⚖️', style: TextStyle(fontSize: 16)),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(tr('Ni ya mtoto? Kokotoa kwa uzito'), style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800)),
+                Text(tr('Andika kilo, dozi inajaa yenyewe'), style: const TextStyle(fontSize: 12, color: mutedText)),
+              ]),
+            ),
+            const Icon(Icons.chevron_right_rounded, color: brandGreen),
+          ]),
+        ),
+      ),
     );
   }
 
@@ -677,6 +752,7 @@ class _ReasonSheetState extends State<_ReasonSheet> {
 
 /// "1×3 · siku 5 · baada ya kula · usinywe pombe", in the staff's language.
 String doseSummary(Dose d) => [
+      if (d.kg != null) '⚖ ${doseAmountText(d.kg!, true)} kg',
       if (d.hasAmount) Dose.amountLabel(d.amount ?? '', d.times!, d.unit, tr),
       if (d.days != null) tr('siku :n', {'n': d.days}),
       if (d.food != null) (d.food == 'before' ? tr('kabla ya kula') : tr('baada ya kula')),

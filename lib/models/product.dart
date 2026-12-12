@@ -43,6 +43,7 @@ class Product {
     this.takesDose,
     this.doseMode,
     this.doseKind,
+    this.doseCalc,
   });
 
   /// v0.57 none | prescription | controlled: does it need a doctor's prescription?
@@ -63,6 +64,9 @@ class Product {
   /// v0.57.6 How a dose is counted: unit | syrup (ml) | drops | cream (paka) | injection | none.
   /// Null from an older server: counted in its own unit, as before.
   final String? doseKind;
+
+  /// v0.66 {drug, mg, ml}: the till offers "Kokotoa kwa uzito" (approved rules only; ml null = a tablet).
+  final Map<String, dynamic>? doseCalc;
 
   /// The product's photo (v0.46.1), when it has one.
   final String? photoUrl;
@@ -107,6 +111,7 @@ class Product {
         takesDose: json['takes_dose'] as bool?,
         doseMode: json['dose_mode'] as String?,
         doseKind: json['dose_kind'] as String?,
+        doseCalc: (json['dose_calc'] as Map?)?.cast<String, dynamic>(),
       );
 
   /// An older server sends no units: sell by the base unit at the base price.
