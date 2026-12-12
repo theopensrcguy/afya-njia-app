@@ -34,6 +34,8 @@ class DoseRule {
     required this.minKg,
     required this.maxKg,
     this.approvedBy,
+    this.advice,
+    this.adviceEn,
   });
 
   final String drug;
@@ -49,6 +51,10 @@ class DoseRule {
   final double minKg;
   final double maxKg;
   final String? approvedBy;
+
+  /// v0.66.6 one line shown with the dose ("Maliza dozi yote").
+  final String? advice;
+  final String? adviceEn;
 
   static double _d(Object? v) => v is num ? v.toDouble() : double.tryParse('$v') ?? 0;
   static int _i(Object? v) => v is num ? v.toInt() : int.tryParse('$v') ?? 0;
@@ -67,6 +73,8 @@ class DoseRule {
         minKg: _d(j['min_kg']),
         maxKg: _d(j['max_kg']),
         approvedBy: j['approved_by'] as String?,
+        advice: j['advice'] as String?,
+        adviceEn: j['advice_en'] as String?,
       );
 }
 

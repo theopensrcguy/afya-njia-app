@@ -3398,4 +3398,8 @@ const en = <String, String>{
   'SWALI NA JIBU': 'QUESTION AND ANSWER',
   'KIDOKEZO CHA AFYA': 'HEALTH TIP',
   'SOMA': 'READ',
+  'Je, wajua?': 'Did you know?',
+  'Kingine': 'Another',
+  'Shiriki na wateja kwenye WhatsApp →': 'Share with customers on WhatsApp →',
+  'Ficha kwa leo': 'Hide for today',
 };

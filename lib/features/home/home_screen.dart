@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../afya/cards_screen.dart';
+import '../afya/wajua_card.dart';
 import '../dose/dose_screen.dart';
 import '../../core/appearance.dart';
 import '../../core/loader.dart';
@@ -238,6 +239,8 @@ class _HomeScreenState extends State<HomeScreen> {
                     // v0.65 a shop offered to my number: here, in whichever of my shops I'm in, owner or staff.
                     for (final o in widget.session.user!.ownershipOffers) _offerBanner(o),
                     if (!_saola) HomeNotes(session: widget.session, refreshTick: _tick, openScreen: _openFromSettings),
+                    // v0.66.6 a health tip to share with customers
+                    if (!_saola && !_ghala) WajuaCard(session: widget.session),
                     if (_saola)
                       SaolaHome(session: widget.session, refreshTick: _tick, onSwitchShop: () => _open(MyShopsScreen(session: widget.session)))
                     else if (_ghala)

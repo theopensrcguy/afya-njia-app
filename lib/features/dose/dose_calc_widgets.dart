@@ -207,6 +207,10 @@ class DoseResultCard extends StatelessWidget {
             const SizedBox(width: 8),
             cell(tr('Isizidi kwa siku'), '${r.perDay} $dayUnit'),
           ]),
+          if ((lang.isEnglish ? (rule?.adviceEn ?? rule?.advice) : rule?.advice)?.isNotEmpty == true) ...[
+            const SizedBox(height: 8),
+            Text(lang.isEnglish ? (rule!.adviceEn ?? rule!.advice!) : rule!.advice!, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: primaryStrong)),
+          ],
           if (r.syringe) ...[
             const SizedBox(height: 8),
             Text(tr('Pima kwa sirinji ya dawa, si kijiko.'), style: const TextStyle(fontSize: 12.5, color: Color(0xFF7A5300))),
