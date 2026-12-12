@@ -581,8 +581,43 @@ class _StaffDetailScreenState extends State<StaffDetailScreen> {
     );
   }
 
-  Future<void> _activate() =>
-      _run(() => _api.post('staff/${widget.staffId}/activate'), tr(':a amerudi kazini (ruhusa za msaidizi).', {'a': _person['name']}));
+  /// v0.65 back at work, and their removed phones back too (ticked by default).
+  Future<void> _activate() async {
+    List<Map<String, dynamic>> gone = const [];
+    try {
+      gone = (await _api.get('staff/${widget.staffId}/devices') as List).cast<Map<String, dynamic>>()
+          .where((d) => d['status'] == 'revoked' && d['shared'] != true).toList();
+    } on ApiException {
+      // none to offer
+    }
+    if (!mounted) return;
+    final back = <int>{for (final d in gone) d['id'] as int};
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => StatefulBuilder(
+        builder: (dialog, set) => AlertDialog(
+          title: Text(tr('Mrudishe :name kazini?', {'name': '${_person['name']}'})),
+          content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(tr('Ataanza na ruhusa za kawaida za msaidizi.')),
+            for (final d in gone)
+              CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                value: back.contains(d['id']),
+                onChanged: (v) => set(() => v == true ? back.add(d['id'] as int) : back.remove(d['id'])),
+                title: Text(tr('Rudisha simu yake: :name', {'name': '${d['name']}'})),
+              ),
+          ]),
+          actions: [
+            TextButton(onPressed: () => Navigator.of(dialog).pop(false), child: const T('Hapana')),
+            FilledButton(onPressed: () => Navigator.of(dialog).pop(true), child: Text(tr('Mrudishe kazini'))),
+          ],
+        ),
+      ),
+    );
+    if (ok != true) return;
+    await _run(() => _api.post('staff/${widget.staffId}/activate', {'restore_device_ids': back.toList()}),
+        tr(':a amerudi kazini (ruhusa za msaidizi).', {'a': _person['name']}));
+  }
 
   Future<void> _history() async {
     final rows = (await _api.get('staff/${widget.staffId}/permission-history') as List).cast<Map<String, dynamic>>();

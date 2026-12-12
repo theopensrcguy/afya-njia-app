@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/api_client.dart';
 import '../../core/brand.dart';
@@ -18,6 +19,7 @@ import '../billing/pay_dialog.dart';
 import '../insights/insight_parts.dart';
 import '../transfers/chain_screen.dart';
 import '../transfers/my_shops_screen.dart';
+import 'offer_sheet.dart';
 
 /// v0.62 "Biashara yangu": one place for an owner's business (it was two:
 /// "Maduka yote" to compare, "Maduka yangu" to switch).
@@ -281,6 +283,7 @@ class _BusinessScreenState extends State<BusinessScreen> {
           child: Text(tr('Inasubiri :name akubali umiliki · mpaka :d', {'name': o['to_name'], 'd': _date(o['expires_at'])}),
               style: const TextStyle(fontSize: 12.5, color: infoBlue, fontWeight: FontWeight.w600)),
         ),
+        TextButton(onPressed: () => _changeOfferPhone(o), child: Text(tr('Badili namba'))),
         TextButton(
           onPressed: () async {
             try {
@@ -297,6 +300,26 @@ class _BusinessScreenState extends State<BusinessScreen> {
     );
   }
 
+  /// v0.65 wrong number: send it to the right one; the old link stops working.
+  Future<void> _changeOfferPhone(Map<String, dynamic> o) async {
+    final phone = await askText(context,
+        title: tr('Tuma kwa namba nyingine'),
+        message: tr('Kiungo cha zamani kinaacha kufanya kazi mara moja, na siku 7 zinaanza upya.'),
+        label: tr('Namba sahihi'),
+        confirm: tr('Endelea'),
+        required: true);
+    if (phone == null || phone.trim().isEmpty || !mounted) return;
+    final pin = await askPin(context, title: tr('Thibitisha kwa PIN yako'));
+    if (pin == null) return;
+    try {
+      await _api.patch('business/offers/${o['id']}', {'phone': phone.trim(), 'pin': pin});
+      _toast(tr('Imetumwa kwa namba mpya.'));
+      _load();
+    } on ApiException catch (e) {
+      _toast(e.message);
+    }
+  }
+
   Widget _offerToMe(Map<String, dynamic> o) => Container(
         margin: const EdgeInsets.only(bottom: 12),
         padding: const EdgeInsets.all(16),
@@ -305,6 +328,10 @@ class _BusinessScreenState extends State<BusinessScreen> {
           Text(tr(':from anakukabidhi :shop', {'from': o['from'] ?? '', 'shop': o['shop']}), style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: kInk)),
           const SizedBox(height: 2),
           Text(tr('Sababu: :r', {'r': o['reason_label']}), style: const TextStyle(fontSize: 12.5, color: kMuted)),
+          // v0.65 what I'd take on, before I answer
+          if (o['summary'] is Map)
+            Text(tr('Hisa :a · siku :n zimebaki', {'a': formatTsh(asInt((o['summary'] as Map)['stock_cost'])), 'n': asInt(o['days_left'])}),
+                style: const TextStyle(fontSize: 12.5, color: kMuted)),
           const SizedBox(height: 10),
           Row(children: [
             Expanded(
@@ -341,6 +368,12 @@ class _BusinessScreenState extends State<BusinessScreen> {
               ),
             ),
           ]),
+          TextButton(
+            onPressed: () async {
+              if (await showOfferSheet(context, widget.session, o)) _load();
+            },
+            child: Text(tr('Angalia kwa undani')),
+          ),
         ]),
       );
 
@@ -1014,6 +1047,15 @@ class _History extends StatelessWidget {
                                 [if (items[i]['detail'] != null) '${items[i]['detail']}', if (items[i]['by'] != null) tr('na :a', {'a': items[i]['by']})].join(' · '),
                                 style: const TextStyle(fontSize: 12, color: kMuted),
                               ),
+                            // v0.65 an accepted hand-over: its certificate
+                            if (items[i]['certificate_url'] != null)
+                              GestureDetector(
+                                onTap: () => launchUrl(Uri.parse('${items[i]['certificate_url']}'), mode: LaunchMode.externalApplication),
+                                child: Padding(
+                                  padding: const EdgeInsets.only(top: 4),
+                                  child: Text(tr('Fungua hati ya makabidhiano →'), style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: brandGreen)),
+                                ),
+                              ),
                           ]),
                         ),
                       ),
@@ -1051,7 +1093,7 @@ class HandoverScreen extends StatefulWidget {
 
 class _HandoverScreenState extends State<HandoverScreen> {
   String _reason = 'family';
-  String _keep = 'staff';
+  String _keep = 'p14';   // v0.65 a hand-over period by default: stay to show them, then leave
   final _name = TextEditingController();
   final _phone = TextEditingController();
   bool _busy = false;
@@ -1076,7 +1118,9 @@ class _HandoverScreenState extends State<HandoverScreen> {
     });
     try {
       await widget.api.post('business/branches/${widget.branch['pharmacy_id']}/offer', {
-        'reason': _reason, 'keep_as': _reason == 'co_owner' ? 'co_owner' : _keep, 'name': _name.text.trim(), 'phone': _phone.text.trim(), 'pin': pin,
+        'reason': _reason, 'keep_as': _reason == 'co_owner' ? 'co_owner' : (_keep.startsWith('p') ? 'period' : _keep),
+        if (_reason != 'co_owner' && _keep.startsWith('p')) 'keep_days': int.parse(_keep.substring(1)),
+        'name': _name.text.trim(), 'phone': _phone.text.trim(), 'pin': pin,
       });
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('Ombi limetumwa. Akikubali, utapata SMS.'))));
@@ -1086,6 +1130,27 @@ class _HandoverScreenState extends State<HandoverScreen> {
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  Widget _keepRadio(String value, String label) {
+    final on = _keep == value;
+    return Pressable(
+      onTap: () => setState(() => _keep = value),
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 6),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+        decoration: BoxDecoration(
+          color: on ? primarySoft : Colors.white,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: on ? brandGreen : const Color(0xFFDCE6E1), width: on ? 1.6 : 1),
+        ),
+        child: Row(children: [
+          Icon(on ? Icons.radio_button_checked_rounded : Icons.radio_button_off_rounded, size: 19, color: on ? brandGreen : kMuted),
+          const SizedBox(width: 10),
+          Expanded(child: Text(label, style: TextStyle(fontSize: 13.5, fontWeight: on ? FontWeight.w800 : FontWeight.w600))),
+        ]),
+      ),
+    );
   }
 
   Widget _radio(String value, String label) {
@@ -1134,14 +1199,14 @@ class _HandoverScreenState extends State<HandoverScreen> {
         TextField(controller: _phone, keyboardType: TextInputType.phone, decoration: deco.copyWith(labelText: tr('Namba yake ya simu'), hintText: '07…')),
         if (_reason != 'co_owner') ...[
           h(tr('3. Wewe utabaki kama')),
-          SlidingSegments<String>(
-            values: const ['none', 'staff', 'co_owner'],
-            labels: [tr('Hapana'), tr('Mfanyakazi'), tr('Mmiliki mwenza')],
-            selected: _keep,
-            height: 42,
-            fontSize: 13,
-            onChanged: (v) => setState(() => _keep = v),
-          ),
+          for (final k in [
+            ('p14', tr('Mmiliki mwenza siku 14, kisha natoka')),
+            ('p30', tr('Mmiliki mwenza siku 30, kisha natoka')),
+            ('staff', tr('Mfanyakazi')),
+            ('co_owner', tr('Mmiliki mwenza')),
+            ('none', tr('Hapana (natoka sasa)')),
+          ])
+            _keepRadio(k.$1, k.$2),
         ],
         const SizedBox(height: 14),
         Container(

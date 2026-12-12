@@ -85,6 +85,21 @@ class _DevicesScreenState extends State<DevicesScreen> {
     if (sure == true) await _act(device, 'revoke', refuse ? tr('Kifaa kimekataliwa.') : tr('Kifaa kimeondolewa.'));
   }
 
+  Future<void> _restore(Map<String, dynamic> device) async {
+    final sure = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(tr('Rudisha :name?', {'name': '${device['name']}'})),
+        content: Text(tr('Itaweza kuingia tena; mtu bado atahitaji PIN yake. Inaandikwa kwenye historia.')),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(context).pop(false), child: const T('Hapana')),
+          FilledButton(onPressed: () => Navigator.of(context).pop(true), child: Text(tr('Rudisha'))),
+        ],
+      ),
+    );
+    if (sure == true) await _act(device, 'restore', tr('Simu imerudishwa.'));
+  }
+
   Future<void> _act(Map<String, dynamic> device, String action, String doneMessage) async {
     final id = device['id'] as int;
     setState(() => _busyId = id);
@@ -154,6 +169,13 @@ class _DevicesScreenState extends State<DevicesScreen> {
                                   leading: Icon(_iconOf(d), color: const Color(0xFFB8C4C0)),
                                   title: Text('${d['name']}', style: const TextStyle(color: mutedText, decoration: TextDecoration.lineThrough)),
                                   subtitle: Text(tr('Imeombwa na :a', {'a': '${d['requested_by'] ?? ''}'})),
+                                  // v0.65 someone came back: let the phone in again (they still need their PIN).
+                                  trailing: d['status'] == 'revoked'
+                                      ? TextButton(
+                                          onPressed: _busyId == d['id'] ? null : () => _restore(d),
+                                          child: Text(tr('Rudisha')),
+                                        )
+                                      : null,
                                 ),
                             ],
                           ),

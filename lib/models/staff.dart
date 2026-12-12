@@ -1,6 +1,6 @@
 /// A person who can sign in on the counter phone: the owner or a helper.
 class Staff {
-  const Staff({required this.id, required this.name, required this.role, this.permissions = const [], this.mustChangePin = false, this.locale, this.otherShops = 0, this.subscription, this.canPayOnline = false, this.shopName, this.isSaolaWorkspace = false, this.isWarehouse = false, this.isSaolaAdmin = false, this.insurers = const [], this.receipt, this.paymentModes = const [], this.pharmacyId, this.photoUrl, this.hasChain = false});
+  const Staff({required this.id, required this.name, required this.role, this.permissions = const [], this.mustChangePin = false, this.locale, this.otherShops = 0, this.subscription, this.canPayOnline = false, this.shopName, this.isSaolaWorkspace = false, this.isWarehouse = false, this.isSaolaAdmin = false, this.insurers = const [], this.receipt, this.paymentModes = const [], this.pharmacyId, this.photoUrl, this.hasChain = false, this.email, this.phone, this.ownershipOffers = const []});
 
   final int id;
   final String name;
@@ -59,6 +59,11 @@ class Staff {
   /// v0.56: which shop, so what the phone keeps for selling offline stays per shop.
   final int? pharmacyId;
 
+  /// v0.65 my account: optional email, my number, and shops offered to this number (in any of my shops).
+  final String? email;
+  final String? phone;
+  final List<Map<String, dynamic>> ownershipOffers;
+
   /// The shop's payment ended (after the grace days): can see, can't record.
   bool get readOnly => subscription?['read_only'] == true;
 
@@ -87,8 +92,11 @@ class Staff {
         insurers: ((json['insurers'] as List?) ?? const []).map((e) => '$e').toList(),
         receipt: (json['receipt'] as Map?)?.cast<String, dynamic>(),
         paymentModes: ((json['payment_modes'] as List?) ?? const []).map((e) => (e as Map).cast<String, dynamic>()).toList(),
+        email: json['email'] as String?,
+        phone: json['phone'] as String?,
+        ownershipOffers: ((json['ownership_offers'] as List?) ?? const []).map((e) => (e as Map).cast<String, dynamic>()).toList(),
       );
 
   Map<String, dynamic> toJson() =>
-      {'id': id, 'name': name, 'role': role, 'permissions': permissions, 'must_change_pin': mustChangePin, 'locale': locale, 'other_shops': otherShops, 'has_chain': hasChain, 'subscription': subscription, 'can_pay_online': canPayOnline, 'shop_name': shopName, 'is_saola_workspace': isSaolaWorkspace, 'is_warehouse': isWarehouse, 'is_saola_admin': isSaolaAdmin, 'insurers': insurers, 'receipt': receipt, 'payment_modes': paymentModes, 'pharmacy_id': pharmacyId, 'photo_url': photoUrl};
+      {'id': id, 'name': name, 'role': role, 'permissions': permissions, 'must_change_pin': mustChangePin, 'locale': locale, 'other_shops': otherShops, 'has_chain': hasChain, 'subscription': subscription, 'can_pay_online': canPayOnline, 'shop_name': shopName, 'is_saola_workspace': isSaolaWorkspace, 'is_warehouse': isWarehouse, 'is_saola_admin': isSaolaAdmin, 'insurers': insurers, 'receipt': receipt, 'payment_modes': paymentModes, 'pharmacy_id': pharmacyId, 'photo_url': photoUrl, 'email': email, 'phone': phone, 'ownership_offers': ownershipOffers};
 }
